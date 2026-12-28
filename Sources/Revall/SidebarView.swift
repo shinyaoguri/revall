@@ -38,13 +38,19 @@ struct SidebarView: View {
         }
         .safeAreaInset(edge: .bottom) { status }
         .confirmationDialog(
-            "この指摘を取り消しますか？",
-            isPresented: Binding { removing != nil } set: { if !$0 { removing = nil } },
-            presenting: removing
+            "この指摘を取り消しますか？", isPresented: isRemoving, presenting: removing
         ) { finding in
             Button("取り消す", role: .destructive) { workspace.remove(finding.id) }
         } message: { finding in
             Text("「\(finding.text)」を、付けた\(finding.targets.count)か所すべてから外します。")
+        }
+    }
+
+    private var isRemoving: Binding<Bool> {
+        Binding {
+            removing != nil
+        } set: { isShown in
+            if !isShown { removing = nil }
         }
     }
 

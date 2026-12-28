@@ -58,7 +58,7 @@ import Testing
         #expect(workspace.result.matches.map(\.place.report) == ["課題2/b.pdf"])
     }
 
-    @Test func PDFが差し替わった指摘は位置を示さず数で知らせる() async throws {
+    @Test func 差し替わったレポートの指摘は位置を示さず数で知らせる() async throws {
         try writeReports()
         let workspace = await open()
         workspace.query = "センサー"

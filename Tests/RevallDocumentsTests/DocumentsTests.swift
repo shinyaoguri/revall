@@ -15,7 +15,7 @@ import Testing
         return try #require(try ReportSearch.search(query, in: [target]).matches.first).place
     }
 
-    @Test func PDFの文字から見つけた位置が紙面の文字に戻る() throws {
+    @Test func 文字から見つけた位置が紙面の文字に戻る() throws {
         let url = folder.appending(path: "a.pdf")
         try writePDF([["1ページ目"], ["距離を測るセンサーを", "取り付けた。"]], to: url)
         let text = try ReportReader.read(url)
@@ -56,7 +56,7 @@ import Testing
         #expect(files.first { $0.path == "課題2/b.PDF" }?.group == "課題2")
     }
 
-    @Test func PDFでないものと無いフォルダは失敗にする() throws {
+    @Test func 壊れたファイルと無いフォルダは失敗にする() throws {
         try writePDF([["a"]], to: folder.appending(path: "a.pdf"))
         let broken = folder.appending(path: "broken.pdf")
         try Data("PDFではない".utf8).write(to: broken)

@@ -34,9 +34,7 @@ struct MainView: View {
             return true
         }
         .alert(
-            "問題がありました",
-            isPresented: Binding { workspace.problem != nil } set: { if !$0 { workspace.problem = nil } },
-            presenting: workspace.problem
+            "問題がありました", isPresented: hasProblem, presenting: workspace.problem
         ) { _ in
         } message: {
             Text($0)
@@ -45,6 +43,14 @@ struct MainView: View {
             if workspace.folder == nil, FileManager.default.fileExists(atPath: lastFolder) {
                 open(URL(filePath: lastFolder, directoryHint: .isDirectory))
             }
+        }
+    }
+
+    private var hasProblem: Binding<Bool> {
+        Binding {
+            workspace.problem != nil
+        } set: { isShown in
+            if !isShown { workspace.problem = nil }
         }
     }
 
