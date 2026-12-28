@@ -26,6 +26,9 @@ final class Workspace {
     /// 学生名を読み取り中の、残りの数
     private(set) var namesLeft = 0
     private(set) var result = SearchResult()
+    /// 書き出し中の、終わった数とすべての数
+    private(set) var exporting: (done: Int, total: Int)?
+    private(set) var exported: ExportOutcome?
     /// 人に知らせる失敗
     var problem: String?
 
@@ -39,6 +42,7 @@ final class Workspace {
     private let cache: StudentCache
     private var loading: Task<Void, Never>?
     private var searching: Task<Void, Never>?
+    private var writing: Task<Void, Never>?
 
     /// 内蔵の言語モデルが使えるか
     var canReadNames: Bool { readStudent != nil }
@@ -51,6 +55,8 @@ final class Workspace {
     // MARK: - フォルダを開く
 
     func open(_ url: URL) {
+        // 書き出しが終わると、いまのフォルダに番号を保存する
+        guard exporting == nil else { return }
         loading?.cancel()
         searching?.cancel()
         let folder = ReportFolder(url)
@@ -85,6 +91,7 @@ final class Workspace {
     func settle() async {
         await loading?.value
         await searching?.value
+        await writing?.value
     }
 
     private func load(_ files: [ReportFile]) async {
@@ -126,6 +133,7 @@ final class Workspace {
         switch error as? ReportReadError {
         case .locked: "パスワードが必要です"
         case .unreadable: "PDFとして読めません"
+        case .changed: "読み込んだ後にPDFが変わりました。フォルダを読み直してください"
         case nil: error.localizedDescription
         }
     }
@@ -280,6 +288,77 @@ final class Workspace {
         var changed = notebook
         changed.findings.removeAll { $0.id == id }
         if save(changed), scope == .finding(id) { scope = .all }
+    }
+
+    // MARK: - 書き出し
+
+    /// 書き出すレポート。フォルダを選んでいれば、その中だけ
+    func exportTargets(includingUnmarked: Bool) -> [Report] {
+        let candidates = if case .group = scope { visibleReports } else { reports }
+        return includingUnmarked ? candidates : candidates.filter { !marks(on: $0).isEmpty }
+    }
+
+    /// 赤ペンを入れた PDF を、選んだ場所の新しいフォルダへ書き出す
+    func export(_ targets: [Report], to parent: URL) {
+        guard let folder, exporting == nil, !targets.isEmpty else { return }
+        exported = nil
+        let destination: URL
+        do {
+            destination = try folder.makeReturnFolder(in: parent)
+        } catch ReturnFolderError.insideReports {
+            problem = "レポートのフォルダの中には書き出せません。返却用のPDFが、次に開いたときに提出物と混ざるためです。"
+            return
+        } catch {
+            problem = "書き出し先のフォルダを作れませんでした。\(error.localizedDescription)"
+            return
+        }
+        let jobs = targets.map { report in
+            ReturnJob(
+                report: report.id, source: report.file.url, digest: report.text.digest,
+                destination: destination.appending(path: report.id),
+                heading: [report.student?.number, report.student?.name].compactMap(\.self)
+                    .filter { !$0.isEmpty }.joined(separator: "　"),
+                items: notebook.items(for: report.id).compactMap { item in
+                    let targets = item.targets.filter { $0.digest == report.text.digest }
+                    guard !targets.isEmpty else { return nil }
+                    return ReturnItem(number: item.number, text: item.text, targets: targets)
+                })
+        }
+        exporting = (0, jobs.count)
+        writing = Task { await write(jobs, to: destination) }
+    }
+
+    func cancelExport() { writing?.cancel() }
+    func forgetExport() { exported = nil }
+
+    private func write(_ jobs: [ReturnJob], to destination: URL) async {
+        var written: [String] = []
+        var failures: [UnreadFile] = []
+        await withTaskGroup(of: (ReturnJob, Result<Void, any Error>).self) { group in
+            var waiting = jobs.makeIterator()
+            func addNext() {
+                guard !Task.isCancelled, let job = waiting.next() else { return }
+                group.addTask { (job, Result { try ReturnWriter.write(job) }) }
+            }
+            for _ in 0..<4 { addNext() }
+            for await (job, outcome) in group {
+                switch outcome {
+                case .success: written.append(job.report)
+                case .failure(let error):
+                    failures.append(UnreadFile(path: job.report, reason: Self.reason(for: error)))
+                }
+                exporting = (written.count + failures.count, jobs.count)
+                addNext()
+            }
+        }
+        // 返した番号は、次のやりとりでも変えない
+        var changed = notebook
+        changed.issue(written)
+        _ = save(changed)
+        exported = ExportOutcome(
+            folder: destination, written: written.count, failures: failures,
+            isCancelled: written.count + failures.count < jobs.count)
+        exporting = nil
     }
 
     /// 保存できたときだけ、画面の指摘を変える

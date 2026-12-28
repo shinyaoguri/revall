@@ -90,6 +90,45 @@ import Testing
         #expect(workspace.reports.map(\.title) == ["a.pdf", "石田 蓮"])
     }
 
+    @Test func 指摘のあるレポートを書き出し番号を固定する() async throws {
+        try writeReports()
+        let workspace = await open()
+        workspace.query = "センサー"
+        await workspace.settle()
+        workspace.apply("直す")
+        #expect(workspace.exportTargets(includingUnmarked: false).map(\.id) == ["課題1/a.pdf"])
+        #expect(workspace.exportTargets(includingUnmarked: true).count == 2)
+
+        let output = temporaryFolder()
+        try FileManager.default.createDirectory(at: output, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: output) }
+        workspace.export(workspace.exportTargets(includingUnmarked: true), to: output)
+        await workspace.settle()
+        let outcome = try #require(workspace.exported)
+        #expect(outcome.written == 2)
+        #expect(outcome.failures.isEmpty)
+        let paths = try ReportFolder(outcome.folder).files().map(\.path)
+        #expect(paths == ["課題1/a.pdf", "課題2/b.pdf"])
+        // 指摘が無いレポートは、提出されたものと同じ
+        #expect(
+            try Data(contentsOf: outcome.folder.appending(path: "課題2/b.pdf"))
+                == Data(contentsOf: folder.appending(path: "課題2/b.pdf")))
+
+        var notebook = try ReportFolder(folder).notebook()
+        notebook.findings.append(
+            Finding(text: "次", query: "", targets: notebook.findings[0].targets))
+        notebook.findings.remove(at: 0)
+        #expect(notebook.items(for: "課題1/a.pdf").map(\.number) == [2])
+    }
+
+    @Test func レポートのフォルダの中へは書き出さない() async throws {
+        try writeReports()
+        let workspace = await open()
+        workspace.export(workspace.reports, to: folder)
+        #expect(workspace.problem != nil)
+        #expect(workspace.exporting == nil)
+    }
+
     @Test func 指摘を取り消す() async throws {
         try writeReports()
         let workspace = await open()

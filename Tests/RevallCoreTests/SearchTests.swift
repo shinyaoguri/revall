@@ -81,6 +81,42 @@ import Testing
         #expect(notebook.numbered(for: "b.pdf").map(\.number) == [1, 1])
     }
 
+    @Test func 返した番号は指摘を取り消しても変わらない() throws {
+        func finding(_ text: String) -> Finding {
+            let place = Place(report: "a.pdf", page: 0, location: 0, length: 1)
+            return Finding(
+                text: text, query: "", targets: [FindingTarget(place: place, digest: "", hit: "")])
+        }
+        var notebook = Notebook()
+        notebook.findings = [finding("一"), finding("二"), finding("三")]
+        notebook.findings.remove(at: 0)
+        // 返す前なら、詰めてよい
+        #expect(notebook.items(for: "a.pdf").map(\.number) == [1, 2])
+
+        notebook.issue(["a.pdf"])
+        notebook.findings.remove(at: 1)
+        notebook.findings.append(finding("四"))
+        var reopened = try JSONDecoder().decode(Notebook.self, from: JSONEncoder().encode(notebook))
+        #expect(reopened.items(for: "a.pdf").map(\.text) == ["二", "四"])
+        #expect(reopened.items(for: "a.pdf").map(\.number) == [1, 3])
+        reopened.issue(["a.pdf"])
+        #expect(reopened.items(for: "a.pdf").map(\.number) == [1, 3])
+    }
+
+    @Test func 番号を持たない前のファイルも読める() throws {
+        let data = Data(#"{"version": 1, "findings": []}"#.utf8)
+        #expect(try JSONDecoder().decode(Notebook.self, from: data) == Notebook())
+    }
+
+    @Test func 同じページの箇所はまとめて書く() {
+        func target(_ page: Int, _ location: Int) -> FindingTarget {
+            FindingTarget(
+                place: Place(report: "a.pdf", page: page, location: location, length: 1), digest: "", hit: "")
+        }
+        let item = ReturnItem(number: 1, text: "", targets: [target(3, 0), target(1, 0), target(1, 9)])
+        #expect(item.pages == "2ページ（2か所）、4ページ")
+    }
+
     @Test func 元の文字に無い学生名は採らない() {
         let source = "学籍番号 K26001　青木 さくら"
         #expect(Student(name: "青木さくら", number: "K26001", foundIn: source)?.name == "青木さくら")

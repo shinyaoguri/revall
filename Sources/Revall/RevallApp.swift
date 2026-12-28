@@ -7,6 +7,7 @@ struct RevallApp: App {
     @NSApplicationDelegateAdaptor private var delegate: AppDelegate
     @Environment(\.openWindow) private var openWindow
     @State private var isChoosing = false
+    @State private var isExporting = false
     @State private var workspace: Workspace
 
     init() {
@@ -17,12 +18,16 @@ struct RevallApp: App {
 
     var body: some Scene {
         Window("revall", id: "main") {
-            MainView(workspace: workspace, isChoosing: $isChoosing).frame(minWidth: 900, minHeight: 500)
+            MainView(workspace: workspace, isChoosing: $isChoosing, isExporting: $isExporting)
+                .frame(minWidth: 900, minHeight: 500)
         }
         .defaultSize(width: 1200, height: 720)
         .commands {
             CommandGroup(replacing: .newItem) {
                 Button("フォルダを開く…") { isChoosing = true }.keyboardShortcut("o")
+                Button("赤ペン入りPDFを書き出す…") { isExporting = true }
+                    .keyboardShortcut("e", modifiers: [.command, .shift])
+                    .disabled(workspace.reports.isEmpty)
             }
             CommandGroup(before: .toolbar) {
                 Button("フォルダを読み直す") {

@@ -1,3 +1,4 @@
+import AppKit
 import Foundation
 import PDFKit
 import RevallCore
@@ -26,7 +27,7 @@ import Testing
         #expect(document.page(at: 1)?.selection(for: range)?.string == "センサー")
     }
 
-    @MainActor @Test func 赤ペンは下線と番号を足し元のファイルを変えない() throws {
+    @Test func 赤ペンは下線と番号を足し元のファイルを変えない() throws {
         let url = folder.appending(path: "a.pdf")
         try writePDF([["距離を測るセンサーを取り付けた。"]], to: url)
         let before = try Data(contentsOf: url)
@@ -45,6 +46,89 @@ import Testing
         #expect(added.count == 2)
         #expect(added.last?.contents == "1")
         #expect(try Data(contentsOf: url) == before)
+    }
+
+    /// 赤ペンの色に近い点の数
+    private func redPixels(in page: PDFPage) throws -> Int {
+        let image = page.thumbnail(of: CGSize(width: 595, height: 842), for: .mediaBox)
+        let tiff = try #require(image.tiffRepresentation)
+        let bitmap = try #require(NSBitmapImageRep(data: tiff))
+        var count = 0
+        for x in 0..<bitmap.pixelsWide {
+            for y in 0..<bitmap.pixelsHigh {
+                guard let color = bitmap.colorAt(x: x, y: y)?.usingColorSpace(.sRGB) else { continue }
+                if color.redComponent > 0.7, color.greenComponent < 0.35, color.blueComponent < 0.45 {
+                    count += 1
+                }
+            }
+        }
+        return count
+    }
+
+    @Test func 返却するPDFに赤ペンと指摘の一覧が入る() throws {
+        let url = folder.appending(path: "a.pdf")
+        try writePDF([["距離を測るセンサーを取り付けた。"], ["2ページ目"]], to: url)
+        let original = try Data(contentsOf: url)
+        let text = try ReportReader.read(url)
+        let target = FindingTarget(
+            place: try firstPlace(of: "センサー", in: text), digest: text.digest, hit: "センサー")
+        // 一覧が 1 ページに収まらない数にする
+        let items = (1...60).map { ReturnItem(number: $0, text: "指摘その\($0)", targets: [target]) }
+        let destination = folder.appending(path: "返却/課題1/a.pdf")
+        try ReturnWriter.write(
+            ReturnJob(
+                report: "課題1/a.pdf", source: url, digest: text.digest, destination: destination,
+                heading: "K26001　青木 さくら", items: items))
+
+        #expect(try Data(contentsOf: url) == original)
+        let document = try #require(PDFDocument(url: destination))
+        #expect(document.pageCount > 3)
+        let first = try #require(document.page(at: 0))
+        #expect(first.annotations.isEmpty)
+        #expect(SearchableText(first.string ?? "").ranges(of: SearchableText("センサー")).count == 1)
+        #expect(try redPixels(in: first) > 100)
+        #expect(try redPixels(in: try #require(document.page(at: 1))) == 0)
+        #expect(try redPixels(in: try #require(document.page(at: 2))) > 0)
+        let list = (2..<document.pageCount).compactMap { document.page(at: $0)?.string }.joined()
+        let words = SearchableText(list)
+        #expect(!words.ranges(of: SearchableText("青木 さくら")).isEmpty)
+        #expect(!words.ranges(of: SearchableText("指摘その60")).isEmpty)
+    }
+
+    @Test func 読み込んだ後に変わったPDFには書き込まない() throws {
+        let url = folder.appending(path: "a.pdf")
+        try writePDF([["本文"]], to: url)
+        let destination = folder.appending(path: "out/a.pdf")
+        let job = ReturnJob(
+            report: "a.pdf", source: url, digest: "違う", destination: destination, heading: "", items: [])
+        #expect(throws: ReportReadError.changed) { try ReturnWriter.write(job) }
+        #expect(!FileManager.default.fileExists(atPath: destination.path))
+    }
+
+    @Test func 同じ所の番号は重ならず紙面からはみ出さない() {
+        let page = CGRect(x: 0, y: 0, width: 200, height: 200)
+        let text = CGRect(x: 150, y: 100, width: 45, height: 12)
+        var boxes: [CGRect] = []
+        for number in 1...8 {
+            let box = RedPen.box(for: number, after: text, in: page, avoiding: boxes)
+            #expect(!boxes.contains { $0.intersects(box) })
+            #expect(page.contains(box))
+            boxes.append(box)
+        }
+    }
+
+    @Test func 返却用のフォルダは提出物の外に新しく作る() throws {
+        let reports = folder.appending(path: "実験")
+        try writePDF([["a"]], to: reports.appending(path: "課題1/a.pdf"))
+        let source = ReportFolder(reports)
+        #expect(throws: ReturnFolderError.insideReports) { try source.makeReturnFolder(in: reports) }
+        #expect(throws: ReturnFolderError.insideReports) {
+            try source.makeReturnFolder(in: reports.appending(path: "課題1"))
+        }
+        let first = try source.makeReturnFolder(in: self.folder)
+        let second = try source.makeReturnFolder(in: self.folder)
+        #expect(first.lastPathComponent.hasPrefix("実験_返却_"))
+        #expect(second.lastPathComponent == first.lastPathComponent + "_2")
     }
 
     @Test func 中のフォルダをまとまりとして読む() throws {
