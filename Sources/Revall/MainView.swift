@@ -1,125 +1,90 @@
+import RevallCore
 import RevallDesign
 import SwiftUI
+import UniformTypeIdentifiers
 
 /// 主画面。左で対象を選び、中央でまとめて選択し、右で紙面を確かめる
-///
-/// まだ見本のデータを出すだけで、PDF の読み込みと検索はしない。
 struct MainView: View {
-    private enum Source: Hashable { case all, third, second, sensorSpelling, figureMention }
-
-    @Environment(\.openWindow) private var openWindow
-    @State private var source: Source? = .third
-    @State private var selected: Int? = 1
-    @State private var checked = Sample.checked
-    @State private var query = "センサー"
-    @State private var isWriting = false
-    @State private var finding = "「センサー」は「センサ」と表記してください。"
+    @Bindable var workspace: Workspace
+    @Binding var isChoosing: Bool
+    @AppStorage("lastFolder") private var lastFolder = ""
 
     var body: some View {
         NavigationSplitView {
-            sidebar.navigationSplitViewColumnWidth(min: 180, ideal: 200)
+            SidebarView(workspace: workspace).navigationSplitViewColumnWidth(min: 180, ideal: 220)
         } content: {
-            matches.navigationSplitViewColumnWidth(min: 320, ideal: 380)
+            Group {
+                if workspace.folder == nil { welcome } else { MatchList(workspace: workspace) }
+            }
+            .navigationSplitViewColumnWidth(min: 320, ideal: 400)
         } detail: {
             detail
         }
-        .searchable(text: $query, placement: .toolbar, prompt: "レポートを検索")
-        .toolbar {
-            Button("部品の見本", systemImage: "square.grid.2x2") { openWindow(id: "catalog") }
+        .searchable(text: $workspace.query, placement: .toolbar, prompt: "全員のレポートを検索")
+        .toolbar { toolbar }
+        .fileImporter(isPresented: $isChoosing, allowedContentTypes: [.folder]) { choice in
+            switch choice {
+            case .success(let url): open(url)
+            case .failure(let error): workspace.problem = "フォルダを選べませんでした。\(error.localizedDescription)"
+            }
+        }
+        .dropDestination(for: URL.self) { urls, _ in
+            guard let folder = urls.first(where: \.hasDirectoryPath) else { return false }
+            open(folder)
+            return true
+        }
+        .alert(
+            "問題がありました", isPresented: hasProblem, presenting: workspace.problem
+        ) { _ in
+        } message: {
+            Text($0)
+        }
+        .onAppear {
+            if workspace.folder == nil, FileManager.default.fileExists(atPath: lastFolder) {
+                open(URL(filePath: lastFolder, directoryHint: .isDirectory))
+            }
         }
     }
 
-    private var sidebar: some View {
-        List(selection: $source) {
-            Section("レポート") {
-                Label("すべて", systemImage: "doc.on.doc").badge(8).tag(Source.all)
-                Label("第3回 実験", systemImage: "doc.text").badge(4).tag(Source.third)
-                Label("第2回 実験", systemImage: "doc.text").badge(4).tag(Source.second)
-            }
-            Section("保存した検索") {
-                Label("センサーの表記", systemImage: "magnifyingglass").badge(6).tag(Source.sensorSpelling)
-                Label("図への言及", systemImage: "magnifyingglass").badge(2).tag(Source.figureMention)
-            }
+    private var hasProblem: Binding<Bool> {
+        Binding {
+            workspace.problem != nil
+        } set: { isShown in
+            if !isShown { workspace.problem = nil }
         }
     }
 
-    private var matches: some View {
-        List(selection: $selected) {
-            ForEach(Sample.students) { student in
-                Section {
-                    ForEach(student.matches) { match in
-                        MatchRow(
-                            before: match.before, hit: match.hit, after: match.after, page: match.page,
-                            isChecked: isChecked(match.id)
-                        )
-                        .tag(match.id)
-                    }
-                } header: {
-                    HStack(alignment: .firstTextBaseline, spacing: Space.xs) {
-                        Text(student.name).font(.headline).foregroundStyle(.primary)
-                        Text(student.id).font(.subheadline).foregroundStyle(.secondary)
-                    }
-                }
-            }
+    private func open(_ url: URL) {
+        workspace.open(url)
+        if let path = workspace.folder?.url.path, path != lastFolder { lastFolder = path }
+    }
+
+    private var welcome: some View {
+        ContentUnavailableView {
+            Label("レポートのフォルダを開く", systemImage: "folder")
+        } description: {
+            Text("PDFの入ったフォルダを選ぶか、ここへドラッグします。\nテーマごとに分ける場合は、中にフォルダを作ります。")
+        } actions: {
+            Button("フォルダを選ぶ…") { isChoosing = true }.buttonStyle(.borderedProminent)
         }
-        .navigationTitle("第3回 実験")
-        .navigationSubtitle("4人・6か所が一致")
-        .safeAreaBar(edge: .bottom) {
-            SelectionBar(count: count) { isWriting = true }
-                .popover(isPresented: $isWriting, arrowEdge: .top) {
-                    FindingEditor(
-                        count: count, place: .thisMac, text: $finding, dictate: nil,
-                        cancel: { isWriting = false }, apply: { isWriting = false })
-                }
+    }
+
+    @ToolbarContentBuilder private var toolbar: some ToolbarContent {
+        ToolbarItem {
+            Menu("選択", systemImage: "checklist") {
+                Button("すべて選ぶ") { workspace.checked = Set(workspace.result.matches.map(\.id)) }
+                Button("すべて外す") { workspace.checked = [] }
+            }
+            .disabled(
+                !workspace.isSearching || workspace.shownFinding != nil || workspace.result.matches.isEmpty)
         }
     }
 
     @ViewBuilder private var detail: some View {
-        if let student = Sample.students.first(where: { $0.matches.contains { $0.id == selected } }),
-            let match = student.matches.first(where: { $0.id == selected })
-        {
-            SamplePage(student: student, match: match)
+        if let place = workspace.selected, let report = workspace.report(place.report) {
+            PageView(report: report, place: place, marks: workspace.marks(on: report))
         } else {
-            ContentUnavailableView("箇所を選んでください", systemImage: "doc.text.magnifyingglass")
-        }
-    }
-
-    private var count: SelectionCount { Sample.count(of: checked) }
-
-    private func isChecked(_ id: Int) -> Binding<Bool> {
-        Binding {
-            checked.contains(id)
-        } set: {
-            if $0 { _ = checked.insert(id) } else { _ = checked.remove(id) }
-        }
-    }
-}
-
-/// PDF を表示できるようになるまでの、紙面の代わり
-private struct SamplePage: View {
-    let student: SampleStudent
-    let match: SampleMatch
-
-    var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: Space.m) {
-                Text("第3回 実験レポート").font(.title3.bold()).frame(maxWidth: .infinity)
-                Text("\(student.id)　\(student.name)").frame(maxWidth: .infinity)
-                Text(MatchRow.excerpt(before: match.before, hit: match.hit, after: match.after))
-                HStack(spacing: Space.xs) {
-                    Text("測定値と実際の距離の関係を図1に示す。").underline(color: Look.redPen)
-                    RedPenMark(1)
-                }
-            }
-            .foregroundStyle(Look.paperInk)
-            .padding(36)
-            .frame(width: 400, alignment: .topLeading)
-            .frame(minHeight: 540, alignment: .top)
-            .background(Look.paper)
-            .environment(\.colorScheme, .light)
-            .shadow(color: .black.opacity(0.2), radius: 3, y: 1)
-            .padding(Space.l)
-            .frame(maxWidth: .infinity)
+            ContentUnavailableView("レポートを選んでください", systemImage: "doc.text.magnifyingglass")
         }
     }
 }

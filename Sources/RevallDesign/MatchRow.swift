@@ -8,23 +8,34 @@ public struct MatchRow: View {
     let hit: String
     let after: String
     let page: Int
-    @Binding var isChecked: Bool
+    let number: Int?
+    let isChecked: Binding<Bool>?
 
-    public init(before: String, hit: String, after: String, page: Int, isChecked: Binding<Bool>) {
+    /// - Parameters:
+    ///   - number: すでに指摘を付けた箇所なら、紙面の番号
+    ///   - isChecked: `nil` にすると、チェックを出さない
+    public init(
+        before: String, hit: String, after: String, page: Int, number: Int? = nil,
+        isChecked: Binding<Bool>? = nil
+    ) {
         self.before = before
         self.hit = hit
         self.after = after
         self.page = page
-        _isChecked = isChecked
+        self.number = number
+        self.isChecked = isChecked
     }
 
     public var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: Space.s) {
-            Toggle("指摘を付ける対象にする", isOn: $isChecked)
-                .toggleStyle(.checkbox)
-                .labelsHidden()
+            if let isChecked {
+                Toggle("指摘を付ける対象にする", isOn: isChecked)
+                    .toggleStyle(.checkbox)
+                    .labelsHidden()
+            }
             Text(Self.excerpt(before: before, hit: hit, after: after))
                 .frame(maxWidth: .infinity, alignment: .leading)
+            if let number { RedPenMark(number) }
             Text("\(page)ページ")
                 .font(.subheadline)
                 .foregroundStyle(.secondary)
