@@ -33,7 +33,7 @@ public struct MatchRow: View {
     }
 
     /// 一致した文字だけに背景を付けた文
-    public static func excerpt(before: String, hit: String, after: String) -> AttributedString {
+    public nonisolated static func excerpt(before: String, hit: String, after: String) -> AttributedString {
         var marked = AttributedString(hit)
         marked.swiftUI.backgroundColor = Look.hit
         marked.inlinePresentationIntent = .stronglyEmphasized

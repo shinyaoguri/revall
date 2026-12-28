@@ -23,7 +23,7 @@ public struct FindingEditor: View {
     }
 
     /// 空白だけの指摘は付けさせない
-    public static func canApply(_ text: String, to count: SelectionCount) -> Bool {
+    public nonisolated static func canApply(_ text: String, to count: SelectionCount) -> Bool {
         !count.isEmpty && !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     }
 
