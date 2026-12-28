@@ -10,15 +10,20 @@ import Testing
 
     deinit { try? FileManager.default.removeItem(at: folder) }
 
+    private func firstPlace(of query: String, in text: ReportText) throws -> Place {
+        let target = SearchTarget(report: "a.pdf", pages: text.pages)
+        return try #require(try ReportSearch.search(query, in: [target]).matches.first).place
+    }
+
     @Test func PDFの文字から見つけた位置が紙面の文字に戻る() throws {
         let url = folder.appending(path: "a.pdf")
         try writePDF([["1ページ目"], ["距離を測るセンサーを", "取り付けた。"]], to: url)
         let text = try ReportReader.read(url)
-        let match = try #require(
-            try ReportSearch.search("センサー", in: [SearchTarget(report: "a.pdf", pages: text.pages)]).matches.first)
+        let place = try firstPlace(of: "センサー", in: text)
         let document = try #require(PDFDocument(url: url))
-        #expect(match.place.page == 1)
-        #expect(document.page(at: 1)?.string.map { SearchableText($0).string } == text.pages[1].string)
+        #expect(place.page == 1)
+        let range = NSRange(location: place.location, length: place.length)
+        #expect(document.page(at: 1)?.selection(for: range)?.string == "センサー")
     }
 
     @MainActor @Test func 赤ペンは下線と番号を足し元のファイルを変えない() throws {
@@ -26,9 +31,7 @@ import Testing
         try writePDF([["距離を測るセンサーを取り付けた。"]], to: url)
         let before = try Data(contentsOf: url)
         let text = try ReportReader.read(url)
-        let place = try #require(
-            try ReportSearch.search("センサー", in: [SearchTarget(report: "a.pdf", pages: text.pages)]).matches.first
-        ).place
+        let place = try firstPlace(of: "センサー", in: text)
         let document = try #require(PDFDocument(url: url))
         #expect(RedPen.selection(of: place, in: document)?.string == "センサー")
 

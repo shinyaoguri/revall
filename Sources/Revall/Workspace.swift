@@ -175,7 +175,9 @@ final class Workspace {
     /// レポートごとにまとめた一致
     var matches: [ReportMatches] {
         let byReport = Dictionary(grouping: result.matches, by: \.place.report)
-        return reports.compactMap { report in byReport[report.id].map { ReportMatches(report: report, matches: $0) } }
+        return reports.compactMap { report in
+            byReport[report.id].map { ReportMatches(report: report, matches: $0) }
+        }
     }
 
     var isSearching: Bool { !SearchableText(query).isEmpty }

@@ -69,7 +69,9 @@ import Testing
         var notebook = Notebook()
         notebook.findings = [
             Finding(text: "1", query: "", targets: [target("a.pdf", 0)]),
-            Finding(text: "2", query: "", targets: [target("a.pdf", 5), target("b.pdf", 0), target("b.pdf", 9)]),
+            Finding(
+                text: "2", query: "",
+                targets: [target("a.pdf", 5), target("b.pdf", 0), target("b.pdf", 9)]),
         ]
         #expect(notebook.numbered(for: "a.pdf").map(\.number) == [1, 2])
         #expect(notebook.numbered(for: "b.pdf").map(\.number) == [1, 1])

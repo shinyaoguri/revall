@@ -33,7 +33,8 @@ for index in 0..<count {
     let sections = zip(["1. 目的", "2. 方法", "3. 結果"], theme.body).map { "\($0)\n\($1)\n\n" }.joined()
     text.append(
         NSAttributedString(
-            string: "学籍番号 \(number)　氏名 \(name)\n\n\(sections)", attributes: [.font: NSFont.systemFont(ofSize: 12)]))
+            string: "学籍番号 \(number)　氏名 \(name)\n\n\(sections)",
+            attributes: [.font: NSFont.systemFont(ofSize: 12)]))
 
     let url = folder.appending(path: "\(theme.folder)/\(number).pdf")
     try FileManager.default.createDirectory(
