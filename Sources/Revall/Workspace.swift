@@ -4,16 +4,19 @@ import RevallCore
 import RevallDesign
 import RevallDocuments
 
-/// 開いているフォルダと、検索、指摘
+/// 開いているフォルダと、山、並べて開いているレポート、検索、指摘
 @MainActor @Observable
 final class Workspace {
-    /// 左で選ぶ対象
-    enum Scope: Hashable {
-        case all
-        /// すぐ下のフォルダ
-        case group(String)
-        case finding(Finding.ID)
+    /// 並べて開いているレポート 1 つ
+    struct Opened: Identifiable, Equatable {
+        /// 中身を別の人に替えても、同じ場所なら変わらない
+        let id: Int
+        /// 紙面に表示する箇所
+        var place: Place
     }
+
+    /// 並べて読める幅が残る数
+    static let openLimit = 4
 
     typealias ReadStudent = @Sendable (_ firstPage: String, _ fileName: String) async throws -> Student?
 
@@ -32,11 +35,28 @@ final class Workspace {
     /// 人に知らせる失敗
     var problem: String?
 
-    var query = "" { didSet { if query != oldValue { search() } } }
-    var scope: Scope? = .all { didSet { if scope != oldValue { search() } } }
+    var query = "" {
+        didSet {
+            guard query != oldValue else { return }
+            if isSearching { shownFindingID = nil }
+            search()
+        }
+    }
+    /// 付けた箇所を表示している指摘
+    var shownFindingID: Finding.ID? { didSet { if shownFindingID != oldValue { search() } } }
+    /// 指摘を付ける対象
     var checked: Set<Place> = []
-    /// 紙面に表示する箇所
-    var selected: Place?
+
+    /// 左から順
+    private(set) var opened: [Opened] = []
+    /// 次に選んだレポートを、横に加える
+    var isAdding = false
+    /// 並べたレポートをそろえる見出し。`nil` なら一致した箇所
+    private(set) var aligned: String?
+    /// ポインタを重ねているレポート
+    var peeked: Report.ID?
+    @ObservationIgnored private var headings: [String: [Heading]] = [:]
+    @ObservationIgnored private var nextSlot = 0
 
     private let readStudent: ReadStudent?
     private let cache: StudentCache
@@ -79,9 +99,12 @@ final class Workspace {
         unread = []
         result = SearchResult()
         checked = []
-        selected = nil
+        closeAll()
+        aligned = nil
+        peeked = nil
+        headings = [:]
         query = ""
-        scope = .all
+        shownFindingID = nil
         namesLeft = 0
         reading = (0, files.count)
         loading = Task { await load(files) }
@@ -96,21 +119,25 @@ final class Workspace {
 
     private func load(_ files: [ReportFile]) async {
         var loaded: [Report] = []
-        await withTaskGroup(of: (ReportFile, Result<ReportText, any Error>).self) { group in
+        await withTaskGroup(of: (ReportFile, Result<Report, any Error>).self) { group in
             var waiting = files.makeIterator()
             func addNext() {
                 guard let file = waiting.next() else { return }
-                group.addTask { (file, Result { try ReportReader.read(file.url) }) }
+                group.addTask {
+                    let read = Result { try ReportReader.read(file.url) }
+                    return (file, read.map { Report(file: file, text: $0, thumbnail: .draw(file.url)) })
+                }
             }
             // 一度に開くと、数百人分の PDF がすべてメモリに載る
             for _ in 0..<4 { addNext() }
             for await (file, outcome) in group {
                 guard !Task.isCancelled else { return group.cancelAll() }
                 switch outcome {
-                case .success(let text) where text.hasNoText:
-                    unread.append(UnreadFile(path: file.path, reason: "文字が入っていません（スキャンや手書き）"))
-                    loaded.append(Report(file: file, text: text))
-                case .success(let text): loaded.append(Report(file: file, text: text))
+                case .success(let report):
+                    if report.text.hasNoText {
+                        unread.append(UnreadFile(path: file.path, reason: "文字が入っていません（スキャンや手書き）"))
+                    }
+                    loaded.append(report)
                 case .failure(let error):
                     unread.append(UnreadFile(path: file.path, reason: Self.reason(for: error)))
                 }
@@ -161,24 +188,159 @@ final class Workspace {
         }
     }
 
-    // MARK: - 検索
+    // MARK: - 山
 
-    var groups: [String] {
-        var seen: Set<String> = []
-        return reports.compactMap(\.file.group).filter { seen.insert($0).inserted }
-    }
-
-    /// 左で選んだ対象にあるレポート
-    var visibleReports: [Report] {
-        switch scope {
-        case .group(let name): reports.filter { $0.file.group == name }
-        case .finding(let id):
-            reports.filter { report in
-                finding(id)?.targets.contains { $0.place.report == report.id } == true
-            }
-        case .all, nil: reports
+    /// フォルダの山、手で作った山、どこにも入っていない山の順
+    var piles: [Pile] {
+        let arrangement = notebook.piles
+        let members = Dictionary(grouping: reports) { arrangement.pile(of: $0.id, folder: $0.file.group) }
+        var names: [String] = []
+        for folder in reports.compactMap(\.file.group) where !names.contains(folder) { names.append(folder) }
+        names += arrangement.added.filter { !names.contains($0) }
+        // フォルダの名前が変わると、動かした先の山だけが残ることがある
+        names += members.keys.filter { !names.contains($0) && $0 != Arrangement.unsorted }.sorted()
+        if members[Arrangement.unsorted] != nil { names.append(Arrangement.unsorted) }
+        return names.map {
+            Pile(id: $0, reports: members[$0] ?? [], isAdded: arrangement.added.contains($0))
         }
     }
+
+    /// 新しい山を作るときに使えない名前
+    private var pileNames: [String] { piles.map(\.id) }
+
+    /// レポートを山へ動かす
+    /// - Parameter pile: `nil` なら新しい山を作る
+    /// - Returns: 動かした先の山
+    @discardableResult
+    func move(_ ids: [Report.ID], to pile: Pile.ID?, naming name: String = "") -> Pile.ID? {
+        let targets = ids.compactMap(report)
+        guard !targets.isEmpty else { return nil }
+        var changed = notebook
+        let pile = pile ?? changed.piles.add(name, avoiding: pileNames)
+        for report in targets { changed.piles.move(report.id, folder: report.file.group, to: pile) }
+        return save(changed) ? pile : nil
+    }
+
+    /// 指摘を付ける対象の人を、探した言葉を名前にした山へまとめる
+    @discardableResult
+    func gather() -> Pile.ID? {
+        let people = Set(checked.map(\.report))
+        let name = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        return move(reports.map(\.id).filter(people.contains), to: nil, naming: name)
+    }
+
+    func rename(_ pile: Pile.ID, to name: String) {
+        let name = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard name != pile else { return }
+        var changed = notebook
+        guard changed.piles.rename(pile, to: name, avoiding: pileNames) else {
+            problem = name.isEmpty ? "山の名前を入れてください。" : "「\(name)」という山が、すでにあります。"
+            return
+        }
+        _ = save(changed)
+    }
+
+    func removePile(_ pile: Pile.ID) {
+        var changed = notebook
+        changed.piles.remove(pile)
+        _ = save(changed)
+    }
+
+    // MARK: - 並べて読む
+
+    /// 紙面を開く。すでに開いているレポートなら、その箇所へ移る
+    /// - Parameter adding: いま開いているものを残して、横に並べる
+    func open(_ place: Place, adding: Bool = false) {
+        guard report(place.report) != nil else { return }
+        if let index = opened.firstIndex(where: { $0.place.report == place.report }) {
+            opened[index].place = place
+            return
+        }
+        let adding = adding || isAdding
+        isAdding = false
+        if adding, opened.count == Self.openLimit {
+            opened[Self.openLimit - 1].place = place
+        } else if adding || opened.isEmpty {
+            opened.append(Opened(id: nextSlot, place: place))
+            nextSlot += 1
+        } else {
+            opened = [Opened(id: opened[0].id, place: place)]
+        }
+    }
+
+    /// 俯瞰で選んだレポートを開く。並べているものを `adding` で選ぶと、閉じる
+    func openReport(_ id: Report.ID, adding: Bool = false) {
+        if adding, let slot = opened.first(where: { $0.place.report == id }) {
+            close(slot.id)
+        } else {
+            open(start(of: id), adding: adding)
+        }
+    }
+
+    func close(_ slot: Opened.ID) {
+        opened.removeAll { $0.id == slot }
+        if opened.isEmpty { isAdding = false }
+    }
+
+    func closeAll() {
+        opened = []
+        isAdding = false
+    }
+
+    /// 同じ場所に、次の人か前の人を開く。検索していれば、一致した人だけをたどる
+    func step(_ slot: Opened.ID, by direction: Int) {
+        guard let index = opened.firstIndex(where: { $0.id == slot }) else { return }
+        let current = opened[index].place.report
+        let found = Set(result.matches.map(\.place.report))
+        let order = piles.flatMap(\.reports).map(\.id)
+            .filter { found.isEmpty || found.contains($0) || $0 == current }
+        let others = Set(opened.map(\.place.report)).subtracting([current])
+        guard var position = order.firstIndex(of: current) else { return }
+        for _ in order {
+            position = (position + direction + order.count) % order.count
+            if !others.contains(order[position]) { break }
+        }
+        if order[position] != current { opened[index].place = start(of: order[position]) }
+    }
+
+    /// 並べたレポートを、同じ見出しか、一致した箇所でそろえる
+    func align(to heading: String?) {
+        aligned = heading
+        for index in opened.indices { opened[index].place = start(of: opened[index].place.report) }
+    }
+
+    /// そろえられる見出し。並べているときは、2 人以上にあるものだけ
+    var alignable: [String] {
+        let titles = opened.map { headings(of: $0.place.report).map(\.title) }
+        var seen: Set<String> = []
+        return titles.flatMap(\.self).filter { title in
+            seen.insert(title).inserted && titles.count { $0.contains(title) } >= min(2, titles.count)
+        }
+    }
+
+    /// そろえる見出しが、このレポートに無い
+    func lacksAligned(_ id: Report.ID) -> Bool {
+        guard let aligned else { return false }
+        return !headings(of: id).contains { $0.title == aligned }
+    }
+
+    private func headings(of id: Report.ID) -> [Heading] {
+        guard let report = report(id) else { return [] }
+        if let known = headings[id] { return known }
+        let found = Heading.find(in: SearchTarget(report: id, pages: report.text.pages))
+        headings[id] = found
+        return found
+    }
+
+    /// 開いたときに見せる箇所
+    private func start(of id: Report.ID) -> Place {
+        if let aligned, let heading = headings(of: id).first(where: { $0.title == aligned }) {
+            return heading.place
+        }
+        return result.matches.first { $0.place.report == id }?.place ?? .top(of: id)
+    }
+
+    // MARK: - 検索
 
     /// レポートごとにまとめた一致
     var matches: [ReportMatches] {
@@ -189,11 +351,14 @@ final class Workspace {
     }
 
     var isSearching: Bool { !SearchableText(query).isEmpty }
-    var shownFinding: Finding? {
-        if case .finding(let id) = scope { finding(id) } else { nil }
-    }
+    var isShowingMatches: Bool { isSearching || shownFinding != nil }
+    var shownFinding: Finding? { notebook.findings.first { $0.id == shownFindingID } }
 
-    private func finding(_ id: Finding.ID) -> Finding? { notebook.findings.first { $0.id == id } }
+    /// レポートに一致した箇所をすべて、指摘を付ける対象に入れるか外す
+    func setChecked(_ isOn: Bool, for id: Report.ID) {
+        let places = result.matches.map(\.place).filter { $0.report == id }
+        if isOn { checked.formUnion(places) } else { checked.subtract(places) }
+    }
 
     private func search() {
         searching?.cancel()
@@ -202,7 +367,7 @@ final class Workspace {
             return
         }
         let query = query
-        let targets = visibleReports.map { SearchTarget(report: $0.id, pages: $0.text.pages) }
+        let targets = reports.map { SearchTarget(report: $0.id, pages: $0.text.pages) }
         searching = Task {
             // 打っている途中の言葉では探さない
             try? await Task.sleep(for: .milliseconds(150))
@@ -224,11 +389,13 @@ final class Workspace {
         let marked = Set(notebook.findings.flatMap { $0.targets.map(\.place) })
         let targets = checking ? found.matches.filter { !$0.isQuoted && !marked.contains($0.place) } : []
         checked = Set(targets.map(\.id))
-        if found.matches.isEmpty {
-            if let selected, visibleReports.contains(where: { $0.id == selected.report }) { return }
-            selected = visibleReports.first.map { .top(of: $0.id) }
-        } else if !found.matches.contains(where: { $0.id == selected }) {
-            selected = found.matches.first?.id
+        // 開いているレポートは、一致した箇所へ移す。一致が無ければ、見ていた所を変えない
+        guard aligned == nil else { return }
+        for index in opened.indices {
+            let here = found.matches.filter { $0.place.report == opened[index].place.report }
+            if let first = here.first, !here.contains(where: { $0.place == opened[index].place }) {
+                opened[index].place = first.place
+            }
         }
     }
 
@@ -287,14 +454,15 @@ final class Workspace {
     func remove(_ id: Finding.ID) {
         var changed = notebook
         changed.findings.removeAll { $0.id == id }
-        if save(changed), scope == .finding(id) { scope = .all }
+        if save(changed), shownFindingID == id { shownFindingID = nil }
     }
 
     // MARK: - 書き出し
 
-    /// 書き出すレポート。フォルダを選んでいれば、その中だけ
-    func exportTargets(includingUnmarked: Bool) -> [Report] {
-        let candidates = if case .group = scope { visibleReports } else { reports }
+    /// 書き出すレポート
+    /// - Parameter pile: `nil` なら、すべての山
+    func exportTargets(in pile: Pile.ID? = nil, includingUnmarked: Bool) -> [Report] {
+        let candidates = piles.filter { pile == nil || $0.id == pile }.flatMap(\.reports)
         return includingUnmarked ? candidates : candidates.filter { !marks(on: $0).isEmpty }
     }
 

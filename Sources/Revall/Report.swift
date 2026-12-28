@@ -6,6 +6,7 @@ import RevallDocuments
 struct Report: Identifiable, Sendable {
     let file: ReportFile
     let text: ReportText
+    let thumbnail: ReportThumbnail?
     var student: Student?
 
     var id: String { file.path }
@@ -19,6 +20,17 @@ struct Report: Identifiable, Sendable {
         guard let student else { return "" }
         return student.name.isEmpty || student.number.isEmpty ? fileName : "\(student.number) ・ \(fileName)"
     }
+}
+
+/// 俯瞰に並べる、レポートの山
+struct Pile: Identifiable {
+    /// 山の名前。どこにも入っていない山は空
+    let id: String
+    let reports: [Report]
+    /// 手で作った山。名前を変えたり、なくしたりできる
+    let isAdded: Bool
+
+    var name: String { id == Arrangement.unsorted ? "まだ分けていない" : id }
 }
 
 /// 1 つのレポートの中の一致

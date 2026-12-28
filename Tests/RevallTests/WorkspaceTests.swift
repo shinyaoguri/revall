@@ -48,14 +48,103 @@ import Testing
         #expect(reopened.selection.isEmpty)
     }
 
-    @Test func フォルダで絞り込む() async throws {
+    @Test func フォルダの山から始まり動かした先は開き直しても残る() async throws {
+        try writeReports()
+        try writePDF([["K26003 上田 美月"]], to: folder.appending(path: "c.pdf"))
+        let workspace = await open()
+        #expect(workspace.piles.map(\.name) == ["課題1", "課題2", "まだ分けていない"])
+
+        #expect(workspace.move(["c.pdf"], to: "課題2") == "課題2")
+        let added = try #require(workspace.move(["課題1/a.pdf"], to: nil))
+        workspace.rename(added, to: "課題2")
+        #expect(workspace.problem != nil)
+        workspace.rename(added, to: " 光 ")
+
+        let reopened = await open()
+        #expect(reopened.piles.map(\.id) == ["課題1", "課題2", "光"])
+        #expect(reopened.piles.map { $0.reports.count } == [0, 2, 1])
+        reopened.removePile("光")
+        #expect(reopened.piles.map { $0.reports.count } == [1, 2])
+    }
+
+    @Test func 対象の人を探した言葉の山にまとめる() async throws {
         try writeReports()
         let workspace = await open()
-        #expect(workspace.groups == ["課題1", "課題2"])
         workspace.query = "センサー"
-        workspace.scope = .group("課題2")
         await workspace.settle()
-        #expect(workspace.result.matches.map(\.place.report) == ["課題2/b.pdf"])
+        // 引用だけの人は、対象に入っていない
+        #expect(workspace.gather() == "センサー")
+        #expect(workspace.piles.last?.reports.map(\.id) == ["課題1/a.pdf"])
+
+        workspace.setChecked(true, for: "課題2/b.pdf")
+        #expect(workspace.exportTargets(in: "センサー", includingUnmarked: true).count == 1)
+        #expect(workspace.selection.title == "2人・3か所")
+    }
+
+    @Test func 開くと入れ替わり加えると横に並ぶ() async throws {
+        for index in 1...6 {
+            try writePDF([["K2600\(index)", "2. 方法"]], to: folder.appending(path: "\(index).pdf"))
+        }
+        let workspace = await open()
+        func shown() -> [String] { workspace.opened.map(\.place.report) }
+
+        workspace.openReport("1.pdf")
+        workspace.openReport("2.pdf")
+        #expect(shown() == ["2.pdf"])
+        workspace.openReport("3.pdf", adding: true)
+        workspace.isAdding = true
+        workspace.openReport("4.pdf")
+        #expect(!workspace.isAdding)
+        #expect(shown() == ["2.pdf", "3.pdf", "4.pdf"])
+
+        // 並べているものを加えて選ぶと閉じる
+        workspace.openReport("3.pdf", adding: true)
+        #expect(shown() == ["2.pdf", "4.pdf"])
+        // 並べているほかの人は飛ばす
+        workspace.step(workspace.opened[0].id, by: 1)
+        #expect(shown() == ["3.pdf", "4.pdf"])
+        workspace.step(workspace.opened[0].id, by: 1)
+        #expect(shown() == ["5.pdf", "4.pdf"])
+
+        for name in ["1.pdf", "2.pdf", "6.pdf"] { workspace.openReport(name, adding: true) }
+        #expect(shown() == ["5.pdf", "4.pdf", "1.pdf", "6.pdf"])
+        workspace.closeAll()
+        #expect(shown().isEmpty)
+    }
+
+    @Test func 並べたレポートを同じ見出しでそろえる() async throws {
+        try writePDF([["1. 目的", "測る。"], ["2. 方法", "センサーを使う。"]], to: folder.appending(path: "a.pdf"))
+        try writePDF([["1. 目的", "2. 方法", "見る。"]], to: folder.appending(path: "b.pdf"))
+        try writePDF([["1. 目的", "感想"]], to: folder.appending(path: "c.pdf"))
+        let workspace = await open()
+        workspace.openReport("a.pdf")
+        for name in ["b.pdf", "c.pdf"] { workspace.openReport(name, adding: true) }
+        #expect(workspace.alignable == ["目的", "方法"])
+
+        workspace.align(to: "方法")
+        #expect(workspace.opened.map(\.place.page) == [1, 0, 0])
+        #expect(workspace.lacksAligned("c.pdf"))
+        #expect(!workspace.lacksAligned("b.pdf"))
+
+        workspace.align(to: nil)
+        workspace.query = "センサー"
+        await workspace.settle()
+        #expect(workspace.opened[0].place == workspace.result.matches.first?.place)
+    }
+
+    @Test func 検索していれば一致した人だけをたどる() async throws {
+        for (name, text) in [("1", "センサー"), ("2", "なし"), ("3", "センサー")] {
+            try writePDF([[text]], to: folder.appending(path: "\(name).pdf"))
+        }
+        let workspace = await open()
+        workspace.query = "センサー"
+        await workspace.settle()
+        workspace.openReport("1.pdf")
+        workspace.step(workspace.opened[0].id, by: 1)
+        #expect(workspace.opened.map(\.place.report) == ["3.pdf"])
+        let statuses = workspace.thumbStatuses
+        #expect(statuses["2.pdf"]?.isDimmed == true)
+        #expect(statuses["3.pdf"]?.order == 1)
     }
 
     @Test func 差し替わったレポートの指摘は位置を示さず数で知らせる() async throws {
@@ -136,10 +225,10 @@ import Testing
         await workspace.settle()
         workspace.apply("直す")
         let finding = try #require(workspace.notebook.findings.first)
-        workspace.scope = .finding(finding.id)
+        workspace.shownFindingID = finding.id
         #expect(workspace.result.matches.count == 2)
         workspace.remove(finding.id)
-        #expect(workspace.scope == .all)
+        #expect(workspace.shownFinding == nil)
         #expect(try ReportFolder(folder).notebook().findings.isEmpty)
     }
 }
