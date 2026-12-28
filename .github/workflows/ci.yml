@@ -1,0 +1,32 @@
+# 検査の実体は scripts/ に置き、ここは呼ぶだけにする。
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  swift:
+    runs-on: macos-26
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: 整形の検査・ビルド・テスト
+        run: ./scripts/check.sh
+      - name: アプリの組み立て
+        run: ./scripts/build-app.sh
+      - name: 起動と画面の写し
+        run: ./scripts/check-launch.sh build/screens/main.png
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: screens
+          path: build/screens
+          retention-days: 7
