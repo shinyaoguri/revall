@@ -35,6 +35,11 @@ public struct Finding: Codable, Identifiable, Hashable, Sendable {
 public struct NumberedTarget: Hashable, Sendable {
     public let number: Int
     public let target: FindingTarget
+
+    public init(number: Int, target: FindingTarget) {
+        self.number = number
+        self.target = target
+    }
 }
 
 /// 1 つのレポートに付けた 1 つの指摘
