@@ -7,9 +7,13 @@ struct RevallApp: App {
     @NSApplicationDelegateAdaptor private var delegate: AppDelegate
     @Environment(\.openWindow) private var openWindow
     @State private var isChoosing = false
-    @State private var workspace = Workspace(
-        readStudent: StudentReader.isAvailable
-            ? { try await StudentReader.student(firstPage: $0, fileName: $1) } : nil)
+    @State private var workspace: Workspace
+
+    init() {
+        var readStudent: Workspace.ReadStudent?
+        if StudentReader.isAvailable { readStudent = StudentReader.student(firstPage:fileName:) }
+        _workspace = State(initialValue: Workspace(readStudent: readStudent))
+    }
 
     var body: some Scene {
         Window("revall", id: "main") {
