@@ -1,0 +1,27 @@
+# 秘密情報・ローカル設定
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.p8
+
+# エージェントのローカル状態
+.claude/settings.local.json
+.claude/worktrees/
+
+# OS・エディタ
+.DS_Store
+*.swp
+
+# ログ・一時ファイル
+*.log
+tmp/
+
+# Swift / Xcode
+.build/
+build/
+.swiftpm/
+DerivedData/
+xcuserdata/
