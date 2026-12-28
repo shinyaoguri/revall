@@ -1,0 +1,84 @@
+import Foundation
+import Testing
+
+@testable import RevallCore
+
+@Suite struct SearchTests {
+    private func hits(_ query: String, in text: String) -> [String] {
+        SearchableText(text).ranges(of: SearchableText(query)).map {
+            (text as NSString).substring(with: NSRange($0))
+        }
+    }
+
+    @Test func 行の終わりで切れた言葉を見つける() {
+        #expect(hits("センサー", in: "距離セン\nサーを使う。") == ["セン\nサー"])
+    }
+
+    @Test func 全角と半角と大文字を区別しない() {
+        #expect(hits("センサー", in: "ｾﾝｻｰとセンサー") == ["ｾﾝｻｰ", "センサー"])
+        #expect(hits("led", in: "ＬＥＤとLED") == ["ＬＥＤ", "LED"])
+        #expect(hits("ガ", in: "ｶﾞ") == ["ｶﾞ"])
+    }
+
+    @Test func 互換用の漢字も見つける() {
+        #expect(hits("方法", in: "2. ⽅法") == ["⽅法"])
+    }
+
+    @Test func 英単語のつながりは区別する() {
+        #expect(hits("isa", in: "This is a sensor") == [])
+        #expect(hits("is a", in: "This is\na sensor") == ["is\na"])
+    }
+
+    @Test func 絵文字の後ろでも位置がずれない() {
+        #expect(hits("図1", in: "😀😀図1") == ["図1"])
+    }
+
+    @Test func 空の言葉では何も見つけない() throws {
+        let target = SearchTarget(report: "a.pdf", pages: [SearchableText("本文")])
+        #expect(try ReportSearch.search(" \n", in: [target]).matches.isEmpty)
+    }
+
+    @Test func 同じ文の中だけを前後に出す() throws {
+        let page = SearchableText("前の文。距離を測るセンサーを取り付けた。次の文。")
+        let target = SearchTarget(report: "a.pdf", pages: [SearchableText(""), page])
+        let match = try #require(try ReportSearch.search("センサー", in: [target]).matches.first)
+        #expect(match.before == "距離を測る")
+        #expect(match.after == "を取り付けた。")
+        #expect(match.place.page == 1)
+        #expect(!match.isQuoted)
+    }
+
+    @Test func かぎかっこの中を引用とみなす() throws {
+        let page = SearchableText("資料では「光センサー」と書く。「前」のセンサー「後」")
+        let found = try ReportSearch.search("センサー", in: [SearchTarget(report: "a.pdf", pages: [page])])
+        #expect(found.matches.map(\.isQuoted) == [true, false])
+    }
+
+    @Test func 多すぎるときは打ち切ったと分かる() throws {
+        let target = SearchTarget(report: "a.pdf", pages: [SearchableText("ののののの")])
+        let found = try ReportSearch.search("の", in: [target], limit: 3)
+        #expect(found.matches.count == 3)
+        #expect(found.isTruncated)
+    }
+
+    @Test func 番号はレポートごとに指摘の順で振る() {
+        func target(_ report: String, _ location: Int) -> FindingTarget {
+            FindingTarget(
+                place: Place(report: report, page: 0, location: location, length: 1), digest: "", hit: "")
+        }
+        var notebook = Notebook()
+        notebook.findings = [
+            Finding(text: "1", query: "", targets: [target("a.pdf", 0)]),
+            Finding(text: "2", query: "", targets: [target("a.pdf", 5), target("b.pdf", 0), target("b.pdf", 9)]),
+        ]
+        #expect(notebook.numbered(for: "a.pdf").map(\.number) == [1, 2])
+        #expect(notebook.numbered(for: "b.pdf").map(\.number) == [1, 1])
+    }
+
+    @Test func 元の文字に無い学生名は採らない() {
+        let source = "学籍番号 K26001　青木 さくら"
+        #expect(Student(name: "青木さくら", number: "K26001", foundIn: source)?.name == "青木さくら")
+        #expect(Student(name: "山田 太郎", number: "K26001", foundIn: source)?.name == "")
+        #expect(Student(name: "山田 太郎", number: "", foundIn: source) == nil)
+    }
+}

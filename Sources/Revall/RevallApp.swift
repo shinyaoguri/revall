@@ -1,15 +1,36 @@
 import AppKit
+import RevallDocuments
 import SwiftUI
 
 @main
 struct RevallApp: App {
     @NSApplicationDelegateAdaptor private var delegate: AppDelegate
+    @Environment(\.openWindow) private var openWindow
+    @State private var isChoosing = false
+    @State private var workspace = Workspace(
+        readStudent: StudentReader.isAvailable
+            ? { try await StudentReader.student(firstPage: $0, fileName: $1) } : nil)
 
     var body: some Scene {
         Window("revall", id: "main") {
-            MainView().frame(minWidth: 900, minHeight: 500)
+            MainView(workspace: workspace, isChoosing: $isChoosing).frame(minWidth: 900, minHeight: 500)
         }
-        .defaultSize(width: 1100, height: 640)
+        .defaultSize(width: 1200, height: 720)
+        .commands {
+            CommandGroup(replacing: .newItem) {
+                Button("フォルダを開く…") { isChoosing = true }.keyboardShortcut("o")
+            }
+            CommandGroup(before: .toolbar) {
+                Button("フォルダを読み直す") {
+                    if let folder = workspace.folder { workspace.open(folder.url) }
+                }
+                .keyboardShortcut("r")
+                .disabled(workspace.folder == nil)
+            }
+            CommandGroup(after: .help) {
+                Button("部品の見本") { openWindow(id: "catalog") }
+            }
+        }
 
         Window("部品の見本", id: "catalog") { CatalogView() }
             .windowResizability(.contentSize)
