@@ -1,3 +1,4 @@
+import Foundation
 import RevallCore
 import RevallDocuments
 
@@ -27,7 +28,16 @@ struct ReportMatches: Identifiable {
     var id: Report.ID { report.id }
 }
 
-/// 読めなかった PDF
+/// 書き出しの結果
+struct ExportOutcome {
+    let folder: URL
+    let written: Int
+    let failures: [UnreadFile]
+    /// 途中でやめて、残りを書き出していない
+    let isCancelled: Bool
+}
+
+/// 読めなかったか、書き出せなかった PDF
 struct UnreadFile: Identifiable, Hashable, Sendable {
     let path: String
     let reason: String

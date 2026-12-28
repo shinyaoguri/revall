@@ -7,6 +7,7 @@ import UniformTypeIdentifiers
 struct MainView: View {
     @Bindable var workspace: Workspace
     @Binding var isChoosing: Bool
+    @Binding var isExporting: Bool
     @AppStorage("lastFolder") private var lastFolder = ""
 
     var body: some View {
@@ -22,6 +23,7 @@ struct MainView: View {
         }
         .searchable(text: $workspace.query, placement: .toolbar, prompt: "全員のレポートを検索")
         .toolbar { toolbar }
+        .sheet(isPresented: $isExporting) { ExportSheet(workspace: workspace) }
         .fileImporter(isPresented: $isChoosing, allowedContentTypes: [.folder]) { choice in
             switch choice {
             case .success(let url): open(url)
@@ -70,6 +72,11 @@ struct MainView: View {
     }
 
     @ToolbarContentBuilder private var toolbar: some ToolbarContent {
+        ToolbarItem {
+            Button("書き出す", systemImage: "square.and.arrow.up") { isExporting = true }
+                .help("赤ペンを入れたPDFを、学生ごとに書き出す")
+                .disabled(workspace.reports.isEmpty)
+        }
         ToolbarItem {
             Menu("選択", systemImage: "checklist") {
                 Button("すべて選ぶ") { workspace.checked = Set(workspace.result.matches.map(\.id)) }

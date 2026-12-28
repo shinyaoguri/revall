@@ -19,6 +19,11 @@ public enum NotebookError: Error, Equatable {
     case unreadable
 }
 
+public enum ReturnFolderError: Error, Equatable {
+    /// 提出物と混ざるので、レポートのフォルダの中には書き出さない
+    case insideReports
+}
+
 /// レポートを入れたフォルダ。PDF は読むだけで、変更しない
 public struct ReportFolder: Sendable {
     /// 指摘を書くファイル。フォルダごと移しても、指摘が付いてくる
@@ -55,6 +60,24 @@ public struct ReportFolder: Sendable {
             notebook.version == Notebook.currentVersion
         else { throw NotebookError.unreadable }
         return notebook
+    }
+
+    /// 返却用の新しいフォルダを作る。すでにあるフォルダには書かない
+    public func makeReturnFolder(in parent: URL, on date: Date = .now) throws -> URL {
+        let parent = parent.standardizedFileURL.resolvingSymlinksInPath()
+        guard !parent.pathComponents.starts(with: url.pathComponents) else {
+            throw ReturnFolderError.insideReports
+        }
+        let day = date.formatted(Date.ISO8601FormatStyle(timeZone: .current).year().month().day())
+        let name = "\(url.lastPathComponent)_返却_\(day)"
+        var folder = parent.appending(path: name, directoryHint: .isDirectory)
+        var number = 2
+        while FileManager.default.fileExists(atPath: folder.path) {
+            folder = parent.appending(path: "\(name)_\(number)", directoryHint: .isDirectory)
+            number += 1
+        }
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: false)
+        return folder
     }
 
     public func save(_ notebook: Notebook) throws {

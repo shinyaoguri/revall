@@ -17,6 +17,8 @@ public enum ReportReadError: Error, Equatable {
     /// 壊れているか、PDF ではない
     case unreadable
     case locked
+    /// 読み込んだ後に、中身が変わった
+    case changed
 }
 
 /// PDF の文字を取り出す。位置を正確に戻せるように、PDF に入っている文字をそのまま使う
