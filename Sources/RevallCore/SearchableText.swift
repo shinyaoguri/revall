@@ -36,6 +36,11 @@ public struct SearchableText: Sendable {
             }
             gap = nil
             for scalar in scalars {
+                if let last = folded.last, let composed = Self.voiced(last, mark: scalar) {
+                    folded[folded.count - 1] = composed
+                    ends[ends.count - 1] = range.upperBound
+                    continue
+                }
                 folded.append(scalar)
                 starts.append(range.lowerBound)
                 ends.append(range.upperBound)
@@ -78,6 +83,15 @@ public struct SearchableText: Sendable {
         // 半角カナや、PDF に多い互換用の漢字 (康熙部首など) も、普通の文字にそろう
         return String(character).precomposedStringWithCompatibilityMapping.lowercased()
             .unicodeScalars.map(\.value)
+    }
+
+    /// 前の仮名と、離れて書かれた濁点・半濁点を 1 字にする。半角カナと、一部の PDF で離れる
+    private static func voiced(_ kana: UInt32, mark: UInt32) -> UInt32? {
+        guard mark == 0x3099 || mark == 0x309A, let kana = Unicode.Scalar(kana),
+            let mark = Unicode.Scalar(mark)
+        else { return nil }
+        let composed = (String(kana) + String(mark)).precomposedStringWithCanonicalMapping.unicodeScalars
+        return composed.count == 1 ? composed.first?.value : nil
     }
 
     private static func isAlphanumeric(_ value: UInt32) -> Bool {

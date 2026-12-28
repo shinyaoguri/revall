@@ -20,6 +20,10 @@ import Testing
         #expect(hits("ガ", in: "ｶﾞ") == ["ｶﾞ"])
     }
 
+    @Test func 離れた濁点もつなげて見つける() {
+        #expect(hits("グラフ", in: "図のク\u{3099}ラフ") == ["ク\u{3099}ラフ"])
+    }
+
     @Test func 互換用の漢字も見つける() {
         #expect(hits("方法", in: "2. ⽅法") == ["⽅法"])
     }
