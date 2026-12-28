@@ -91,7 +91,7 @@ import Testing
         #expect(try redPixels(in: try #require(document.page(at: 2))) > 0)
         let list = (2..<document.pageCount).compactMap { document.page(at: $0)?.string }.joined()
         let words = SearchableText(list)
-        #expect(!words.ranges(of: SearchableText("青木 さくら")).isEmpty)
+        #expect(!words.ranges(of: SearchableText("青木 さくら")).isEmpty, "\(list.prefix(40).debugDescription)")
         #expect(!words.ranges(of: SearchableText("指摘その60")).isEmpty)
     }
 

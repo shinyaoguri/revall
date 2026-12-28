@@ -25,7 +25,8 @@ import Testing
     }
 
     @Test func 互換用の漢字も見つける() {
-        #expect(hits("方法", in: "2. ⽅法") == ["⽅法"])
+        #expect(hits("方法", in: "2. \u{2F45}法") == ["\u{2F45}法"])
+        #expect(hits("青木", in: "氏名 \u{2ED8}\u{2F4A}") == ["\u{2ED8}\u{2F4A}"])
     }
 
     @Test func 英単語のつながりは区別する() {

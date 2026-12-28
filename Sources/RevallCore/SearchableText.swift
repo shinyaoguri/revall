@@ -80,9 +80,9 @@ public struct SearchableText: Sendable {
         {
             return [value]
         }
-        // 半角カナや、PDF に多い互換用の漢字 (康熙部首など) も、普通の文字にそろう
+        // 半角カナや、PDF に多い部首の形の漢字も、普通の文字にそろう
         return String(character).precomposedStringWithCompatibilityMapping.lowercased()
-            .unicodeScalars.map(\.value)
+            .unicodeScalars.map { Radicals.unified($0.value) }
     }
 
     /// 前の仮名と、離れて書かれた濁点・半濁点を 1 字にする。半角カナと、一部の PDF で離れる
