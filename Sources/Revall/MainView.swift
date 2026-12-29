@@ -17,6 +17,8 @@ struct MainView: View {
     @AppStorage("lastFolder") private var lastFolder = ""
     @State private var face = Face.map
     @State private var isShowingFindings = false
+    @State private var asking = Asking()
+    @State private var isAsking = false
 
     var body: some View {
         NavigationStack {
@@ -27,6 +29,11 @@ struct MainView: View {
                         Divider()
                         ReadingView(workspace: workspace).frame(maxWidth: .infinity)
                     }
+                }
+            }
+            .safeAreaBar(edge: .top) {
+                if isAsking, !workspace.reports.isEmpty {
+                    FilterBar(workspace: workspace, asking: asking, close: stopAsking)
                 }
             }
             .safeAreaBar(edge: .bottom) { if !workspace.reports.isEmpty { BottomBar(workspace: workspace) } }
@@ -71,6 +78,14 @@ struct MainView: View {
     private func open(_ url: URL) {
         workspace.open(url)
         if let path = workspace.folder?.url.path, path != lastFolder { lastFolder = path }
+    }
+
+    /// 見えない条件で絞り込まれたままにしない
+    private func stopAsking() {
+        isAsking = false
+        asking.cancel()
+        asking.phrase = ""
+        workspace.filter = ReportFilter()
     }
 
     private var welcome: some View {
@@ -118,6 +133,9 @@ struct MainView: View {
         guard workspace.folder != nil, workspace.reading == nil else { return "" }
         guard workspace.isShowingMatches else {
             return "\(workspace.reports.count)人・\(workspace.piles.count)つの山"
+        }
+        if workspace.shownFinding == nil, !workspace.isSearching {
+            return workspace.filtered.map { "\($0.passing.count)人が条件に合う" } ?? ""
         }
         let found = workspace.result.matches
         let count = SelectionCount(people: Set(found.map(\.place.report)).count, places: found.count)
@@ -168,8 +186,15 @@ struct MainView: View {
                 Button("すべて外す") { workspace.checked = [] }
             }
             .help("一致した箇所を、指摘を付ける対象に入れる")
-            .disabled(
-                !workspace.isSearching || workspace.shownFinding != nil || workspace.result.matches.isEmpty)
+            .disabled(!workspace.canChoose)
+        }
+        ToolbarItem {
+            Button("絞り込む", systemImage: "line.3.horizontal.decrease") {
+                if isAsking { stopAsking() } else { isAsking = true }
+            }
+            .help("話すか書いた内容で、全員のレポートを絞り込む")
+            .keyboardShortcut("f", modifiers: [.command, .shift])
+            .disabled(workspace.reports.isEmpty)
         }
         ToolbarItem {
             Button("付けた指摘", systemImage: "pencil.line") { isShowingFindings.toggle() }

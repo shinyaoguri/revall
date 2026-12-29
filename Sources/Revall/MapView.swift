@@ -189,6 +189,7 @@ private struct NewPileView: View {
 extension Workspace {
     /// 俯瞰の紙に出す印
     var thumbStatuses: [Report.ID: ReportThumb.Status] {
+        let shown = shownReports
         let hits = Dictionary(grouping: result.matches, by: \.place.report).mapValues(\.count)
         let targets = Set(checked.map(\.report))
         let marked = Set(notebook.findings.flatMap { $0.targets.map(\.place.report) })
@@ -199,7 +200,7 @@ extension Workspace {
                 status.hits = hits[report.id] ?? 0
                 // 付けた指摘を見ているときは、対象を選ばない
                 status.isTarget = shownFinding != nil || targets.contains(report.id)
-                status.isDimmed = isShowingMatches && status.hits == 0
+                status.isDimmed = shown.map { !$0.contains(report.id) } ?? false
                 status.order = order[report.id]
                 status.isMarked = marked.contains(report.id)
                 return (report.id, status)

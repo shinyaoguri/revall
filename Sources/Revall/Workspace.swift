@@ -42,6 +42,16 @@ final class Workspace {
             search()
         }
     }
+    /// 条件での絞り込み
+    var filter = ReportFilter() {
+        didSet {
+            guard filter != oldValue else { return }
+            if !filter.isEmpty { shownFindingID = nil }
+            search()
+        }
+    }
+    /// 絞り込んだ結果。条件が無いときと、まだ調べ終わっていないときは `nil`
+    private(set) var filtered: FilterResult?
     /// 付けた箇所を表示している指摘
     var shownFindingID: Finding.ID? { didSet { if shownFindingID != oldValue { search() } } }
     /// 指摘を付ける対象
@@ -104,6 +114,8 @@ final class Workspace {
         peeked = nil
         headings = [:]
         query = ""
+        filter = ReportFilter()
+        filtered = nil
         shownFindingID = nil
         namesLeft = 0
         reading = (0, files.count)
@@ -221,11 +233,11 @@ final class Workspace {
         return save(changed) ? pile : nil
     }
 
-    /// 指摘を付ける対象の人を、探した言葉を名前にした山へまとめる
+    /// 指摘を付ける対象の人を、探した言葉を名前にした山へまとめる。対象が無ければ、条件に合う人をまとめる
     @discardableResult
     func gather() -> Pile.ID? {
-        let people = Set(checked.map(\.report))
-        let name = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        let people = checked.isEmpty && !isSearching ? (filtered?.passing ?? []) : Set(checked.map(\.report))
+        let name = (isSearching ? query : filter.title).trimmingCharacters(in: .whitespacesAndNewlines)
         return move(reports.map(\.id).filter(people.contains), to: nil, naming: name)
     }
 
@@ -291,7 +303,7 @@ final class Workspace {
     func step(_ slot: Opened.ID, by direction: Int) {
         guard let index = opened.firstIndex(where: { $0.id == slot }) else { return }
         let current = opened[index].place.report
-        let found = Set(result.matches.map(\.place.report))
+        let found = shownReports ?? []
         let order = piles.flatMap(\.reports).map(\.id)
             .filter { found.isEmpty || found.contains($0) || $0 == current }
         let others = Set(opened.map(\.place.report)).subtracting([current])
@@ -342,16 +354,17 @@ final class Workspace {
 
     // MARK: - 検索
 
-    /// レポートごとにまとめた一致
+    /// レポートごとにまとめた一致。条件で絞り込んでいるときは、箇所の無いレポートも含む
     var matches: [ReportMatches] {
         let byReport = Dictionary(grouping: result.matches, by: \.place.report)
-        return reports.compactMap { report in
-            byReport[report.id].map { ReportMatches(report: report, matches: $0) }
-        }
+        let shown = shownReports ?? []
+        return reports.filter { shown.contains($0.id) }
+            .map { ReportMatches(report: $0, matches: byReport[$0.id] ?? []) }
     }
 
     var isSearching: Bool { !SearchableText(query).isEmpty }
-    var isShowingMatches: Bool { isSearching || shownFinding != nil }
+    var isFiltering: Bool { !filter.isEmpty }
+    var isShowingMatches: Bool { isSearching || isFiltering || shownFinding != nil }
     var shownFinding: Finding? { notebook.findings.first { $0.id == shownFindingID } }
 
     /// レポートに一致した箇所をすべて、指摘を付ける対象に入れるか外す
@@ -367,19 +380,29 @@ final class Workspace {
             return
         }
         let query = query
+        let filter = filter
         let targets = reports.map { SearchTarget(report: $0.id, pages: $0.text.pages) }
+        let outlines = Dictionary(uniqueKeysWithValues: reports.map { ($0.id, $0.outline) })
         searching = Task {
             // 打っている途中の言葉では探さない
             try? await Task.sleep(for: .milliseconds(150))
             guard !Task.isCancelled else { return }
-            let work = Task.detached { try ReportSearch.search(query, in: targets) }
+            let work = Task.detached { () throws -> (filtered: FilterResult?, found: SearchResult) in
+                guard !filter.isEmpty else { return (nil, try ReportSearch.search(query, in: targets)) }
+                let filtered = try filter.apply(to: targets, outlines: outlines)
+                // 検索の言葉もあれば、条件に合う人の中から探す
+                guard !SearchableText(query).isEmpty else { return (filtered, filtered.found) }
+                let passing = targets.filter { filtered.passing.contains($0.report) }
+                return (filtered, try ReportSearch.search(query, in: passing))
+            }
             let found = await withTaskCancellationHandler {
                 try? await work.value
             } onCancel: {
                 work.cancel()
             }
             guard let found, !Task.isCancelled else { return }
-            show(found, checking: true)
+            filtered = found.filtered
+            show(found.found, checking: true)
         }
     }
 
@@ -399,6 +422,32 @@ final class Workspace {
         }
     }
 
+    /// 一致したか、条件に合う人。何も探していなければ `nil`
+    var shownReports: Set<Report.ID>? {
+        if shownFinding == nil, !isSearching, isFiltering { return filtered?.passing }
+        return isShowingMatches ? Set(result.matches.map(\.place.report)) : nil
+    }
+
+    /// 節の名前として選べる見出し。多くのレポートにある順
+    var headingTitles: [String] {
+        var counts: [String: Int] = [:]
+        for title in reports.flatMap(\.outline.titles) { counts[title, default: 0] += 1 }
+        return counts.filter { $0.value > 1 || reports.count < 4 }
+            .sorted { ($1.value, $0.key) < ($0.value, $1.key) }.prefix(20).map(\.key)
+    }
+
+    /// 字数を言われなかった条件に、いま開いているレポートから決めた目安を入れる
+    func completed(_ filter: ReportFilter) -> ReportFilter {
+        var filter = filter
+        for index in filter.conditions.indices where filter.conditions[index].isGuess {
+            let condition = filter.conditions[index]
+            filter.conditions[index].letters =
+                ReportFilter.suggestedLetters(
+                    for: condition.kind, section: condition.section, in: reports.map(\.outline)) ?? 0
+        }
+        return filter
+    }
+
     /// 付けた箇所。PDF が差し替わったものは、位置が合わないので含めない
     private func places(of finding: Finding) -> SearchResult {
         var result = SearchResult()
@@ -414,6 +463,9 @@ final class Workspace {
     func report(_ id: String) -> Report? { reports.first { $0.id == id } }
 
     // MARK: - 指摘
+
+    /// 一致した箇所から、指摘を付ける対象を選べる
+    var canChoose: Bool { (isSearching || isFiltering) && shownFinding == nil && !result.matches.isEmpty }
 
     var selection: SelectionCount {
         SelectionCount(people: Set(checked.map(\.report)).count, places: checked.count)
@@ -447,7 +499,8 @@ final class Workspace {
         var changed = notebook
         changed.findings.append(
             Finding(
-                text: text.trimmingCharacters(in: .whitespacesAndNewlines), query: query, targets: targets))
+                text: text.trimmingCharacters(in: .whitespacesAndNewlines),
+                query: isSearching ? query : filter.title, targets: targets))
         if save(changed) { checked = [] }
     }
 

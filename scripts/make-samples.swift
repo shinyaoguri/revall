@@ -30,7 +30,9 @@ for index in 0..<count {
     let name = "\(family[index % family.count]) \(given[index % given.count])"
     let text = NSMutableAttributedString(
         string: "\(theme.title)\n\n", attributes: [.font: NSFont.boldSystemFont(ofSize: 18)])
-    let sections = zip(["1. 目的", "2. 方法", "3. 結果"], theme.body).map { "\($0)\n\($1)\n\n" }.joined()
+    let sections =
+        zip(["1. 目的", "2. 方法", "3. 結果"], theme.body).map { "\($0)\n\($1)\n\n" }.joined()
+        + discussion(index)
     text.append(
         NSAttributedString(
             string: "学籍番号 \(number)　氏名 \(name)\n\n\(sections)",
@@ -50,3 +52,12 @@ for index in 0..<count {
     context.closePDF()
 }
 print("\(count)人分を作った: \(folder.path)")
+
+/// 長さの違う考察。5 人に 1 人は、考察の節が無い
+func discussion(_ index: Int) -> String {
+    let lines = [
+        "予想どおりの結果になった。", "測定値がばらついたのは、手で動かしたためだと考えられる。", "回数を増やせば、誤差は小さくなるはずである。",
+        "ほかの班の結果と比べると、傾きは同じで、切片だけが違った。", "次は、温度も一緒に記録して、影響を確かめたい。",
+    ]
+    return index % 5 == 4 ? "" : "4. 考察\n\(lines.prefix(index % 6 + 1).joined())\n"
+}

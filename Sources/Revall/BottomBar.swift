@@ -14,7 +14,13 @@ struct BottomBar: View {
             if let finding = workspace.shownFinding {
                 Text("付けた指摘「\(finding.text)」を表示中").lineLimit(1).help(finding.text)
                 Button("表示を終える") { workspace.shownFindingID = nil }.fixedSize()
-            } else if workspace.isSearching, !workspace.result.matches.isEmpty {
+            } else if let people = workspace.filtered?.passing.count, !workspace.isSearching,
+                workspace.selection.isEmpty
+            {
+                // 字数や見出しだけの条件では、指摘を付ける箇所が無い
+                Text("\(people)人が条件に合う").fixedSize()
+                Button("山にまとめる") { workspace.gather() }.fixedSize().disabled(people == 0)
+            } else if workspace.canChoose {
                 SelectionBar(count: workspace.selection) {
                     workspace.gather()
                 } action: {

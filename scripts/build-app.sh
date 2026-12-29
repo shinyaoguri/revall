@@ -10,6 +10,7 @@ mkdir -p "$app/Contents/MacOS"
 cp "$(swift build --configuration release --show-bin-path)/Revall" "$app/Contents/MacOS/Revall"
 cp Resources/Info.plist "$app/Contents/Info.plist"
 plutil -lint -s "$app/Contents/Info.plist"
-codesign --force --options runtime --sign - "$app"
+# --options runtime では、entitlements に書かないとマイクを使えない
+codesign --force --options runtime --entitlements Resources/Revall.entitlements --sign - "$app"
 codesign --verify --strict "$app"
 echo "$app"
