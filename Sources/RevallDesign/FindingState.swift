@@ -11,9 +11,9 @@ public enum FindingState: CaseIterable, Sendable {
 
     public var title: String {
         switch self {
-        case .new: "新しい指摘"
-        case .fixed: "直った"
-        case .remaining: "残っている"
+        case .new: "新規"
+        case .fixed: "修正済み"
+        case .remaining: "未修正"
         case .needsCheck: "要確認"
         }
     }

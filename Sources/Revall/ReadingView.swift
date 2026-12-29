@@ -12,12 +12,12 @@ struct ReadingView: View {
                 alignment
                 Spacer(minLength: 0)
                 Toggle(
-                    workspace.isAdding ? "並べるレポートを選んでください" : "横に並べる",
+                    workspace.isAdding ? "並べるレポートを選択してください" : "並べて表示",
                     systemImage: "plus.rectangle.on.rectangle", isOn: $workspace.isAdding
                 )
                 .toggleStyle(.button)
-                .help("左から選んだレポートを、横に加える（⌘を押しながら選んでも同じ）")
-                Button("全体に戻る") { workspace.closeAll() }
+                .help("次に選択したレポートを並べて表示（⌘クリックでも可）")
+                Button("すべて閉じる") { workspace.closeAll() }
             }
             .padding(.horizontal, Space.m)
             .padding(.vertical, Space.s)
@@ -37,8 +37,8 @@ struct ReadingView: View {
     @ViewBuilder private var alignment: some View {
         let headings = workspace.alignable
         let isShort = headings.count <= 5 && headings.map(\.count).reduce(0, +) <= 20
-        let picker = Picker("そろえる場所", selection: aligned) {
-            Text("一致した箇所").tag(String?.none)
+        let picker = Picker("表示位置", selection: aligned) {
+            Text("検索結果").tag(String?.none)
             ForEach(headings, id: \.self) { Text($0).tag(String?.some($0)) }
             if let current = workspace.aligned, !headings.contains(current) {
                 Text(current).tag(String?.some(current))
@@ -75,8 +75,8 @@ private struct PaneView: View {
                 .lineLimit(1)
                 .help(report.id)
                 Spacer(minLength: 0)
-                Button("前の人", systemImage: "chevron.left") { workspace.step(slot.id, by: -1) }
-                Button("次の人", systemImage: "chevron.right") { workspace.step(slot.id, by: 1) }
+                Button("前のレポート", systemImage: "chevron.left") { workspace.step(slot.id, by: -1) }
+                Button("次のレポート", systemImage: "chevron.right") { workspace.step(slot.id, by: 1) }
                 Button("閉じる", systemImage: "xmark") { workspace.close(slot.id) }
             }
             .labelStyle(.iconOnly)

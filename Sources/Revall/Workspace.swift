@@ -55,6 +55,8 @@ final class Workspace {
     private(set) var aligned: String?
     /// ポインタを重ねているレポート
     var peeked: Report.ID?
+    /// 山の変更を取り消すために使う、画面の取り消し
+    @ObservationIgnored weak var undoManager: UndoManager?
     @ObservationIgnored private var headings: [String: [Heading]] = [:]
     @ObservationIgnored private var nextSlot = 0
 
@@ -86,14 +88,15 @@ final class Workspace {
             notebook = try folder.notebook()
         } catch NotebookError.unreadable {
             problem = """
-                指摘のファイル（\(ReportFolder.notebookName)）を読めないため、フォルダを開きませんでした。
-                新しい版のrevallで作ったものなら、revallを更新してください。
+                コメントのファイル（\(ReportFolder.notebookName)）を読み込めないため、フォルダを開けませんでした。
+                新しいバージョンのrevallで作成した場合は、revallをアップデートしてください。
                 """
             return
         } catch {
             problem = "フォルダを開けませんでした。\(error.localizedDescription)"
             return
         }
+        undoManager?.removeAllActions(withTarget: self)
         self.folder = folder
         reports = []
         unread = []
@@ -114,6 +117,7 @@ final class Workspace {
     func close() {
         loading?.cancel()
         searching?.cancel()
+        undoManager?.removeAllActions(withTarget: self)
         reports = []
         result = SearchResult()
     }
@@ -143,7 +147,7 @@ final class Workspace {
                 switch outcome {
                 case .success(let report):
                     if report.text.hasNoText {
-                        unread.append(UnreadFile(path: file.path, reason: "文字が入っていません（スキャンや手書き）"))
+                        unread.append(UnreadFile(path: file.path, reason: "文字を読み取れません（スキャンまたは手書き）"))
                     }
                     loaded.append(report)
                 case .failure(let error):
@@ -156,7 +160,11 @@ final class Workspace {
         guard !Task.isCancelled else { return }
         let order = Dictionary(uniqueKeysWithValues: files.enumerated().map { ($1.path, $0) })
         var students = cache.load()
-        for index in loaded.indices { loaded[index].student = students[loaded[index].text.digest] ?? nil }
+        for index in loaded.indices {
+            // フォルダの名前は名簿と同じなので、本文から読み取ったものより確か
+            loaded[index].student =
+                loaded[index].file.student ?? students[loaded[index].text.digest] ?? nil
+        }
         reports = loaded.sorted { order[$0.id, default: 0] < order[$1.id, default: 0] }
         unread.sort { order[$0.id, default: 0] < order[$1.id, default: 0] }
         reading = nil
@@ -166,16 +174,18 @@ final class Workspace {
 
     private static func reason(for error: any Error) -> String {
         switch error as? ReportReadError {
-        case .locked: "パスワードが必要です"
-        case .unreadable: "PDFとして読めません"
-        case .changed: "読み込んだ後にPDFが変わりました。フォルダを読み直してください"
+        case .locked: "パスワードで保護されています"
+        case .unreadable: "PDFとして開けません"
+        case .changed: "読み込み後にPDFが変更されました。フォルダを再読み込みしてください"
         case nil: error.localizedDescription
         }
     }
 
     private func readNames(into students: inout [String: Student?]) async {
         guard let readStudent else { return }
-        let targets = reports.filter { students[$0.text.digest] == nil && !$0.text.hasNoText }
+        let targets = reports.filter {
+            $0.file.student == nil && students[$0.text.digest] == nil && !$0.text.hasNoText
+        }
         namesLeft = targets.count
         for report in targets {
             let first = report.text.pages.first { !$0.isEmpty }?.string ?? ""
@@ -198,23 +208,43 @@ final class Workspace {
 
     // MARK: - 山
 
-    /// フォルダの山、手で作った山、どこにも入っていない山の順
+    /// フォルダの山、手で作った山、どこにも入っていない山の順。フォルダの山は、空になると出さない
     var piles: [Pile] {
         let arrangement = notebook.piles
         let members = Dictionary(grouping: reports) { arrangement.pile(of: $0.id, folder: $0.file.group) }
-        var names: [String] = []
-        for folder in reports.compactMap(\.file.group) where !names.contains(folder) { names.append(folder) }
+        var names = folders
         names += arrangement.added.filter { !names.contains($0) }
         // フォルダの名前が変わると、動かした先の山だけが残ることがある
         names += members.keys.filter { !names.contains($0) && $0 != Arrangement.unsorted }.sorted()
-        if members[Arrangement.unsorted] != nil { names.append(Arrangement.unsorted) }
+        names.append(Arrangement.unsorted)
         return names.map {
             Pile(id: $0, reports: members[$0] ?? [], isAdded: arrangement.added.contains($0))
         }
+        .filter { $0.isAdded || !$0.reports.isEmpty }
+    }
+
+    /// まだ何にも分けていない。俯瞰は、全員をそのまま並べる
+    var isUnsorted: Bool { piles.map(\.id) == [Arrangement.unsorted] }
+
+    /// レポートを出した人の数。1 人が複数の PDF を出していても、1 人と数える
+    func people(_ ids: Set<Report.ID>) -> Int {
+        Set(reports.filter { ids.contains($0.id) }.map(\.file.owner)).count
+    }
+
+    /// 1 人で複数の PDF を出した人
+    var ownersOfMany: Set<String> {
+        let sizes = reports.reduce(into: [String: Int]()) { $0[$1.file.owner, default: 0] += 1 }
+        return Set(sizes.filter { $0.value > 1 }.keys)
+    }
+
+    private var folders: [String] {
+        var names: [String] = []
+        for folder in reports.compactMap(\.file.group) where !names.contains(folder) { names.append(folder) }
+        return names
     }
 
     /// 新しい山を作るときに使えない名前
-    private var pileNames: [String] { piles.map(\.id) }
+    private var pileNames: [String] { folders + piles.map(\.id) }
 
     /// レポートを山へ動かす
     /// - Parameter pile: `nil` なら新しい山を作る
@@ -223,10 +253,70 @@ final class Workspace {
     func move(_ ids: [Report.ID], to pile: Pile.ID?, naming name: String = "") -> Pile.ID? {
         let targets = ids.compactMap(report)
         guard !targets.isEmpty else { return nil }
+        var arrangement = notebook.piles
+        let pile = pile ?? arrangement.add(name, avoiding: pileNames)
+        for report in targets { arrangement.move(report.id, folder: report.file.group, to: pile) }
+        return arrange(arrangement) ? pile : nil
+    }
+
+    /// 元の山が空になって俯瞰に無いとき、戻せるようにその山を返す
+    func hiddenHome(of report: Report) -> Pile.ID? {
+        let home = report.file.group ?? Arrangement.unsorted
+        return piles.contains { $0.id == home } ? nil : home
+    }
+
+    /// 内容の近さで山に分ける案を作る
+    /// - Parameter pile: 分ける山。`nil` なら全員
+    /// - Returns: 分けられなければ `nil`
+    func grouping(in pile: Pile.ID? = nil) async -> Grouping? {
+        let targets = members(of: pile).map { SearchTarget(report: $0.id, pages: $0.text.pages) }
+        let work = Task.detached { try Grouping.make(targets) }
+        return await withTaskCancellationHandler {
+            try? await work.value
+        } onCancel: {
+            work.cancel()
+        }
+    }
+
+    /// 案のとおりに山を作る。どの山とも似ていないレポートは、全員を分けたなら「まだ分けていない」に、
+    /// 1 つの山を分けたならその山に残す
+    func adopt(_ option: Grouping.Option, in pile: Pile.ID? = nil) {
+        var arrangement = notebook.piles
+        func inUse() -> Set<String> {
+            Set(reports.map { arrangement.pile(of: $0.id, folder: $0.file.group) })
+        }
+        for report in members(of: pile) {
+            arrangement.move(report.id, folder: report.file.group, to: pile ?? Arrangement.unsorted)
+        }
+        // 分け直して空になった前の山は、残さない
+        let remaining = inUse()
+        for name in arrangement.added where !remaining.contains(name) { arrangement.remove(name) }
+        for proposed in option.piles {
+            let name = arrangement.add(proposed.name, avoiding: folders + Array(remaining))
+            for report in proposed.reports.compactMap({ self.report($0) }) {
+                arrangement.move(report.id, folder: report.file.group, to: name)
+            }
+        }
+        if let pile, arrangement.added.contains(pile), !inUse().contains(pile) { arrangement.remove(pile) }
+        arrange(arrangement)
+    }
+
+    private func members(of pile: Pile.ID?) -> [Report] {
+        guard let pile else { return reports }
+        return piles.first { $0.id == pile }?.reports ?? []
+    }
+
+    /// 山の分け方を変えて保存する。「取り消す」で元に戻せる
+    @discardableResult
+    private func arrange(_ piles: Arrangement) -> Bool {
+        let before = notebook.piles
+        guard piles != before else { return true }
         var changed = notebook
-        let pile = pile ?? changed.piles.add(name, avoiding: pileNames)
-        for report in targets { changed.piles.move(report.id, folder: report.file.group, to: pile) }
-        return save(changed) ? pile : nil
+        changed.piles = piles
+        guard save(changed) else { return false }
+        undoManager?.registerUndo(withTarget: self) { $0.arrange(before) }
+        undoManager?.setActionName("グループの変更")
+        return true
     }
 
     /// 指摘を付ける対象の人を、探した言葉を名前にした山へまとめる
@@ -240,18 +330,18 @@ final class Workspace {
     func rename(_ pile: Pile.ID, to name: String) {
         let name = name.trimmingCharacters(in: .whitespacesAndNewlines)
         guard name != pile else { return }
-        var changed = notebook
-        guard changed.piles.rename(pile, to: name, avoiding: pileNames) else {
-            problem = name.isEmpty ? "山の名前を入れてください。" : "「\(name)」という山が、すでにあります。"
+        var arrangement = notebook.piles
+        guard arrangement.rename(pile, to: name, avoiding: pileNames) else {
+            problem = name.isEmpty ? "グループ名を入力してください。" : "「\(name)」というグループはすでにあります。"
             return
         }
-        _ = save(changed)
+        arrange(arrangement)
     }
 
     func removePile(_ pile: Pile.ID) {
-        var changed = notebook
-        changed.piles.remove(pile)
-        _ = save(changed)
+        var arrangement = notebook.piles
+        arrangement.remove(pile)
+        arrange(arrangement)
     }
 
     // MARK: - 並べて読む
@@ -424,7 +514,7 @@ final class Workspace {
     // MARK: - 指摘
 
     var selection: SelectionCount {
-        SelectionCount(people: Set(checked.map(\.report)).count, places: checked.count)
+        SelectionCount(people: people(Set(checked.map(\.report))), places: checked.count)
     }
 
     /// 紙面に書く赤ペン
@@ -482,10 +572,10 @@ final class Workspace {
         do {
             destination = try folder.makeReturnFolder(in: parent)
         } catch ReturnFolderError.insideReports {
-            problem = "レポートのフォルダの中には書き出せません。返却用のPDFが、次に開いたときに提出物と混ざるためです。"
+            problem = "レポートのフォルダ内には書き出せません。別の場所を選択してください。"
             return
         } catch {
-            problem = "書き出し先のフォルダを作れませんでした。\(error.localizedDescription)"
+            problem = "書き出し先のフォルダを作成できませんでした。\(error.localizedDescription)"
             return
         }
         let jobs = targets.map { report in
@@ -544,7 +634,7 @@ final class Workspace {
             notebook = changed
             return true
         } catch {
-            problem = "指摘を保存できませんでした。\(error.localizedDescription)"
+            problem = "変更を保存できませんでした。\(error.localizedDescription)"
             return false
         }
     }

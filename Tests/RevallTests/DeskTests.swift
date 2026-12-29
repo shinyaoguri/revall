@@ -1,6 +1,7 @@
 import AppKit
 import RevallCore
 import RevallDocuments
+import SwiftUI
 import Testing
 
 @testable import Revall
@@ -49,6 +50,34 @@ import Testing
         #expect(second.notebook.findings.isEmpty)
         #expect(try ReportFolder(folder.appending(path: "情報/第1回")).notebook().findings.count == 1)
         #expect(try ReportFolder(folder.appending(path: "情報/第2回")).notebook().findings.isEmpty)
+    }
+
+    @Test func 山の変更の取り消しは別のウィンドウに効かない() async throws {
+        let desk = Desk(defaults: defaults)
+        let first = try await open("第1回", on: desk)
+        let second = try await open("第2回", on: desk)
+        for (workspace, window) in [first, second] {
+            window.contentView = NSHostingView(
+                rootView: MainView(
+                    workspace: workspace, isChoosing: .constant(false), isExporting: .constant(false),
+                    sorting: .constant(nil)))
+            window.contentView?.layoutSubtreeIfNeeded()
+        }
+        try await Task.sleep(for: .milliseconds(200))
+        // 画面から受け取った取り消しは、それぞれのウィンドウのもの
+        let undo = try #require(first.workspace.undoManager)
+        #expect(undo === first.window.undoManager)
+        #expect(second.workspace.undoManager === second.window.undoManager)
+        #expect(undo !== second.workspace.undoManager)
+
+        first.workspace.move(["a.pdf"], to: nil, naming: "光")
+        second.workspace.move(["a.pdf"], to: nil, naming: "音")
+        undo.undo()
+        #expect(first.workspace.piles.map(\.name) == ["未分類"])
+        #expect(second.workspace.piles.map(\.name) == ["音"])
+        // 片方で戻しきっても、もう片方の変更には及ばない
+        #expect(!undo.canUndo)
+        for window in [first.window, second.window] { window.contentView = nil }
     }
 
     @Test func 開いているフォルダはもう一度開かない() async throws {

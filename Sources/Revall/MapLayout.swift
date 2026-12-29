@@ -2,55 +2,49 @@ import CoreGraphics
 import RevallDesign
 import SwiftUI
 
-/// 俯瞰の寸法。全員が 1 画面に収まる中で、一番大きい紙の幅を選ぶ
+/// 俯瞰の寸法。紙の大きさは下の帯のつまみで選び、狭いときだけ小さくする
 struct MapLayout: Equatable {
+    static let sizeKey = "thumbSize"
+    static let standardSize = 112.0
+    static let sizes = 40.0...160.0
+
     /// 横に並べる山の数
     let columns: Int
     /// 紙の幅
     let thumb: CGFloat
+    /// 1 つも分けていないので、山の箱を出さない
+    let isPlain: Bool
 
-    static let gap = Space.s
+    static let gap = Space.m
     static let headerHeight: CGFloat = 28
     private static let pileWidth: CGFloat = 320
-    /// 大きいものから試す。一番小さくても収まらなければ、スクロールする
-    private static let widths = stride(from: CGFloat(72), through: 24, by: -4)
 
     /// 名前を出しても読める大きさ
-    var showsNames: Bool { thumb >= 56 }
-    var cell: CGSize { Self.cell(thumb) }
-
-    /// - Parameter counts: 山ごとの人数。新しい山を作る枠は 0
-    init(area: CGSize, counts: [Int]) {
-        let width = area.width - Space.m * 2
-        let columns = max(1, min(counts.count, Int((width + Space.m) / (Self.pileWidth + Space.m))))
-        let inner = (width - CGFloat(columns - 1) * Space.m) / CGFloat(columns) - Space.m * 2
-        self.columns = columns
-        thumb =
-            Self.widths.first { thumb in
-                Self.height(of: counts, columns: columns, inner: inner, thumb: thumb) <= area.height
-            } ?? 24
+    var showsNames: Bool { thumb >= 72 }
+    var cell: CGSize {
+        let names = showsNames ? ReportThumb.nameHeight : 0
+        return CGSize(width: thumb, height: ReportThumb.height(for: thumb) + names)
     }
 
-    static func cell(_ thumb: CGFloat) -> CGSize {
-        CGSize(width: thumb, height: ReportThumb.height(for: thumb) + (thumb >= 56 ? 18 : 0))
+    /// - Parameter piles: 新しい山を作る枠も含めた数
+    init(width: CGFloat, piles: Int, isPlain: Bool, size: CGFloat) {
+        let width = width - Space.m * 2
+        // 1 つの山に、3 人は並ぶようにする
+        let pile = max(Self.pileWidth, (size + Self.gap) * 3 + Space.m * 2)
+        columns = isPlain ? 1 : max(1, min(piles, Int((width + Space.m) / (pile + Space.m))))
+        let inner =
+            (width - CGFloat(columns - 1) * Space.m) / CGFloat(columns) - (isPlain ? 0 : Space.m * 2)
+        // 紙面を開いて俯瞰が細くなっても、横に 2 人は並べる
+        thumb = max(CGFloat(Self.sizes.lowerBound), min(size, ((inner - Self.gap) / 2).rounded(.down)))
+        self.isPlain = isPlain
     }
 
     static func perRow(in width: CGFloat, thumb: CGFloat) -> Int {
         max(1, Int((width + gap) / (thumb + gap)))
     }
-
-    private static func height(of counts: [Int], columns: Int, inner: CGFloat, thumb: CGFloat) -> CGFloat {
-        let perRow = perRow(in: inner, thumb: thumb)
-        let rows = stride(from: 0, to: counts.count, by: columns).map { start in
-            let most = counts[start..<min(start + columns, counts.count)].max() ?? 0
-            let lines = max(1, (most + perRow - 1) / perRow)
-            return headerHeight + CGFloat(lines) * (cell(thumb).height + gap) + Space.m * 2
-        }
-        return rows.reduce(Space.m) { $0 + $1 + Space.m }
-    }
 }
 
-/// 同じ大きさのものを、左上から折り返して並べる
+/// 同じ大きさのものを、左上から折り返して並べる。1 行に収まらないときは、右端まで均等に広げる
 struct WrapLayout: Layout {
     let cell: CGSize
 
@@ -67,10 +61,12 @@ struct WrapLayout: Layout {
         in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()
     ) {
         let perRow = MapLayout.perRow(in: bounds.width, thumb: cell.width)
+        let spread = (bounds.width + MapLayout.gap) / CGFloat(perRow)
+        let step = subviews.count > perRow ? max(spread, cell.width) : cell.width + MapLayout.gap
         for (index, subview) in subviews.enumerated() {
             subview.place(
                 at: CGPoint(
-                    x: bounds.minX + CGFloat(index % perRow) * (cell.width + MapLayout.gap),
+                    x: bounds.minX + CGFloat(index % perRow) * step,
                     y: bounds.minY + CGFloat(index / perRow) * (cell.height + MapLayout.gap)),
                 proposal: ProposedViewSize(cell))
         }

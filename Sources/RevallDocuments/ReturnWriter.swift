@@ -88,13 +88,13 @@ public enum ReturnWriter {
         let color = NSAttributedString.Key(kCTForegroundColorAttributeName as String)
         let ink = NSColor.black
         let text = NSMutableAttributedString(
-            string: "指摘の一覧\n", attributes: [.font: NSFont.boldSystemFont(ofSize: 18), color: ink.cgColor])
+            string: "コメント一覧\n", attributes: [.font: NSFont.boldSystemFont(ofSize: 18), color: ink.cgColor])
         let gap = NSMutableParagraphStyle()
         gap.paragraphSpacing = 18
         let heading = job.heading.isEmpty ? job.source.lastPathComponent : job.heading
         text.append(
             NSAttributedString(
-                string: "\(heading)\n番号は、本文の赤い番号と同じです。\n",
+                string: "\(heading)\n番号は、本文中の赤い番号に対応しています。\n",
                 attributes: [
                     .font: NSFont.systemFont(ofSize: 11), color: ink.cgColor, .paragraphStyle: gap,
                 ]))

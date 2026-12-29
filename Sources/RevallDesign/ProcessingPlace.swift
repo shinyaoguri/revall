@@ -8,7 +8,7 @@ public enum ProcessingPlace: Equatable, Sendable {
 
     public var title: String {
         switch self {
-        case .thisMac: "このMacで処理"
+        case .thisMac: "このMac上で処理"
         case .external(let name): "外部に送信：\(name)"
         }
     }

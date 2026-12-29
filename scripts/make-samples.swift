@@ -1,10 +1,16 @@
 // 架空のレポートの PDF を作る。学生の実物を使わずに試すためのもの。
 //
-//   swift scripts/make-samples.swift <フォルダ> [人数]
+//   swift scripts/make-samples.swift <フォルダ> [人数] [--mixed] [--moodle]
+//
+// --mixed を付けると、4 つのテーマの違う文章を、分けずに 1 つのフォルダへ入れる。「内容でグループ分け」を試すためのもの。
+// --moodle を付けると、Moodle からまとめてダウンロードしたときのように、学生ごとのフォルダへ入れる。
 import AppKit
 
-let folder = URL(filePath: CommandLine.arguments.dropFirst().first ?? "build/samples")
-let count = CommandLine.arguments.dropFirst(2).first.flatMap(Int.init) ?? 12
+let isMixed = CommandLine.arguments.contains("--mixed")
+let isMoodle = CommandLine.arguments.contains("--moodle")
+let arguments = CommandLine.arguments.dropFirst().filter { !$0.hasPrefix("--") }
+let folder = URL(filePath: arguments.first ?? "build/samples")
+let count = arguments.dropFirst().first.flatMap(Int.init) ?? 12
 let family = ["青木", "石田", "上田", "大野", "川口", "木村"]
 let given = ["さくら", "蓮", "美月", "陽太", "葵"]
 let themes: [(folder: String, title: String, body: [String])] = [
@@ -24,8 +30,50 @@ let themes: [(folder: String, title: String, body: [String])] = [
     ),
 ]
 
+/// テーマごとの文。1 人につき 4 つ使う
+let mixedThemes: [[String]] = [
+    [
+        "超音波センサーで人までの距離を測り、近づくとモーターが回るようにした。", "距離が30cmより短くなると、サーボモーターの角度を変えた。",
+        "黒い布では超音波の反射が弱く、測定した距離が乱れた。", "測定した距離と実際の距離の誤差は、2cm以内であった。",
+        "反射した超音波が壁に当たり、誤って人を検出することがあった。", "モーターの電源を分けると、距離の乱れが減った。",
+    ],
+    [
+        "LEDを円形に並べ、時刻に合わせて点灯させた。", "部屋の照度をセンサーで読み取り、LEDの明るさを調整した。",
+        "影の形がきれいに出るように、光源と壁の間隔を変えた。", "白い紙で光を拡散させると、LEDの粒が見えなくなった。",
+        "夕方になると照度が下がり、照明が電球色に変わる。", "点灯の間隔を短くすると、照明のちらつきが気にならなくなった。",
+    ],
+    [
+        "鉢の土に水分センサーを差し、乾くとポンプで水をやるようにした。", "植物の葉の色を毎日撮影し、成長の様子を記録した。",
+        "土の水分が下がる速さは、気温と湿度によって変わった。", "水やりの回数を減らすと、植物の葉がしおれた。",
+        "ポンプの水量が多すぎて、鉢の底から水があふれた。", "日当たりのよい窓辺では、土が一日で乾いた。",
+    ],
+    [
+        "マイクで拾った音の大きさを、振動の強さに変換した。", "スピーカーから出る低音は、床を通して足に伝わった。",
+        "音の高さを周波数で指定し、音階を順番に鳴らした。", "振動子を板の裏に貼り、リズムを体で感じられるようにした。",
+        "周りの騒音をマイクが拾い、誤って振動することがあった。", "音楽のテンポに合わせて、振動の間隔を変えた。",
+    ],
+]
+/// どのテーマにも出てくる文
+let commonLines = [
+    "身の回りの問題を見つけ、それを解決する作品を制作した。", "班の中で話し合い、作るものを決めた。",
+    "友人に使ってもらい、感想を聞いた。", "予想と異なる点があり、原因を考えた。",
+    "時間が足りず、十分に確かめられなかった点が残った。", "今後は、より多くの人に試してもらいたい。",
+]
+
+/// 節ごとの文
+func mixedBody(_ index: Int) -> [String] {
+    let own = mixedThemes[index % mixedThemes.count]
+    let turn = index / mixedThemes.count
+    // 5 は文の数 6 と互いに素なので、同じ文は 2 度出ない
+    let lines = (0..<4).map { own[(turn + $0 * (turn % 2 == 0 ? 1 : 5)) % own.count] }
+    let shared = (0..<3).map { commonLines[(turn * 2 + $0) % commonLines.count] }
+    return [shared[0] + lines[0], lines[1] + shared[1], lines[2] + lines[3] + shared[2]]
+}
+
 for index in 0..<count {
-    let theme = themes[index % themes.count]
+    let theme =
+        isMixed
+        ? (folder: "課題", title: "制作レポート", body: mixedBody(index)) : themes[index % themes.count]
     let number = String(format: "K26%03d", index + 1)
     let name = "\(family[index % family.count]) \(given[index % given.count])"
     let text = NSMutableAttributedString(
@@ -36,7 +84,8 @@ for index in 0..<count {
             string: "学籍番号 \(number)　氏名 \(name)\n\n\(sections)",
             attributes: [.font: NSFont.systemFont(ofSize: 12)]))
 
-    let url = folder.appending(path: "\(theme.folder)/\(number).pdf")
+    let submission = "\(number) \(name)_\(1_000_001 + index)_assignsubmission_file/report"
+    let url = folder.appending(path: "\(isMoodle ? submission : "\(theme.folder)/\(number)").pdf")
     try FileManager.default.createDirectory(
         at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
     var box = CGRect(x: 0, y: 0, width: 595, height: 842)

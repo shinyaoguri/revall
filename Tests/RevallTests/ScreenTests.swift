@@ -1,4 +1,5 @@
 import AppKit
+import RevallDesign
 import RevallDocuments
 import SwiftUI
 import Testing
@@ -10,17 +11,22 @@ import Testing
 
     deinit { try? FileManager.default.removeItem(at: folder) }
 
-    @Test func 人数が増えると小さくして1画面に収める() {
-        let area = CGSize(width: 1280, height: 700)
-        let few = MapLayout(area: area, counts: [10, 8, 0])
-        let many = MapLayout(area: area, counts: [40, 40, 40, 40, 40, 0])
-        #expect(few.columns == 3)
-        #expect(few.showsNames)
-        #expect(many.thumb < few.thumb)
-        #expect(many.thumb > 24)
-        // 収まらなくても、選べる大きさより小さくしない
-        #expect(MapLayout(area: CGSize(width: 240, height: 300), counts: [500, 0]).thumb == 24)
-        #expect(MapLayout(area: .zero, counts: [0]).columns == 1)
+    @Test func 選んだ大きさで並べ俯瞰が細いときだけ小さくする() {
+        let plain = MapLayout(width: 1200, piles: 2, isPlain: true, size: 112)
+        #expect(plain.columns == 1)
+        #expect(plain.thumb == 112)
+        #expect(plain.showsNames)
+        #expect(MapLayout.perRow(in: 1200 - Space.m * 2, thumb: plain.thumb) == 9)
+
+        let piles = MapLayout(width: 1200, piles: 4, isPlain: false, size: 112)
+        #expect(piles.columns == 2)
+        #expect(piles.thumb == 112)
+        // 紙面を 4 つ開いても、横に 2 人は並ぶ
+        let narrow = MapLayout(width: 240, piles: 4, isPlain: false, size: 160)
+        #expect(narrow.columns == 1)
+        #expect(MapLayout.perRow(in: 240 - Space.m * 4, thumb: narrow.thumb) == 2)
+        #expect(!MapLayout(width: 1200, piles: 2, isPlain: true, size: 48).showsNames)
+        #expect(MapLayout(width: 0, piles: 1, isPlain: false, size: 112).thumb == 40)
     }
 
     /// 画面の写しは人が見るまで分からないので、組み立てて描けることだけを確かめる
@@ -39,7 +45,8 @@ import Testing
         _ = NSApplication.shared
         let screen = NSHostingView(
             rootView: MainView(
-                workspace: workspace, isChoosing: .constant(false), isExporting: .constant(false)))
+                workspace: workspace, isChoosing: .constant(false), isExporting: .constant(false),
+                sorting: .constant(nil)))
         let window = NSWindow(
             contentRect: CGRect(x: 0, y: 0, width: 1200, height: 720), styleMask: [.titled],
             backing: .buffered, defer: false)
@@ -59,6 +66,32 @@ import Testing
         // 3 つ並べても、読める幅が残る
         #expect(shown.allSatisfy { $0.bounds.width > 200 && $0.bounds.height > 300 })
         #expect(shown.allSatisfy { $0.highlightedSelections?.isEmpty == false })
+        window.close()
+    }
+
+    @Test func 内容で分けた案を描ける() async throws {
+        for index in 1...8 {
+            let line = index.isMultiple(of: 2) ? "超音波で距離を測る。" : "植物の土に水をやる。"
+            try writePDF([[line]], to: folder.appending(path: "\(index).pdf"))
+        }
+        let workspace = Workspace(
+            readStudent: nil, cache: StudentCache(file: folder.appending(path: "cache/students.json")))
+        workspace.open(folder)
+        await workspace.settle()
+
+        _ = NSApplication.shared
+        let screen = NSHostingView(rootView: SortSheet(workspace: workspace, scope: SortScope(pile: nil)))
+        let window = NSWindow(
+            contentRect: CGRect(x: 0, y: 0, width: 480, height: 520), styleMask: [.titled],
+            backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.contentView = screen
+        screen.layoutSubtreeIfNeeded()
+        let waiting = screen.fittingSize.height
+        try await Task.sleep(for: .milliseconds(800))
+        screen.layoutSubtreeIfNeeded()
+        // 案の一覧が出ると、待っているときより高くなる
+        #expect(screen.fittingSize.height > waiting + 100)
         window.close()
     }
 

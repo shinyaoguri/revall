@@ -29,13 +29,13 @@ public struct FindingEditor: View {
 
     public var body: some View {
         VStack(alignment: .leading, spacing: Space.m) {
-            Text("\(count.title)に指摘を付ける").font(.title3.weight(.semibold))
-            TextField("指摘", text: $text, prompt: Text("学生に伝える内容"), axis: .vertical)
+            Text("\(count.title)にコメントを追加").font(.title3.weight(.semibold))
+            TextField("コメント", text: $text, prompt: Text("学生へのコメント"), axis: .vertical)
                 .lineLimit(3...8)
                 .textFieldStyle(.roundedBorder)
                 .labelsHidden()
             HStack {
-                Button("話して入力", systemImage: "mic") { dictate?() }
+                Button("音声入力", systemImage: "mic") { dictate?() }
                     .disabled(dictate == nil)
                 Spacer()
                 ProcessingPlaceLabel(place)
@@ -45,7 +45,7 @@ public struct FindingEditor: View {
                 Button("キャンセル", role: .cancel, action: cancel)
                     .keyboardShortcut(.cancelAction)
                 // 複数行の入力欄では Return が改行になるので、⌘Return で付ける
-                Button("付ける", action: apply)
+                Button("追加", action: apply)
                     .buttonStyle(.borderedProminent)
                     .keyboardShortcut(.return, modifiers: .command)
                     .disabled(!Self.canApply(text, to: count))

@@ -29,7 +29,7 @@ public struct MatchRow: View {
     public var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: Space.s) {
             if let isChecked {
-                Toggle("指摘を付ける対象にする", isOn: isChecked)
+                Toggle("選択", isOn: isChecked)
                     .toggleStyle(.checkbox)
                     .labelsHidden()
             }
