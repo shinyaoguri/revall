@@ -1,13 +1,15 @@
 #!/usr/bin/env bash
-# 組み立てた build/Revall.app が架空のレポートを開いて動き続けるかを確かめる。
+# 組み立てた build/Revall.app が、架空の 2 つの課題を別々のウィンドウで開いて動き続けるかを確かめる。
 #
 #   $1  画面の写しを保存する場所 (省くと撮らない)
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-swift scripts/make-samples.swift build/samples
+swift scripts/make-samples.swift build/samples/情報基礎/レポート
+swift scripts/make-samples.swift build/samples/電子工学/レポート 30
 # 前に開いたフォルダの設定を変えずに、見本を開く
-build/Revall.app/Contents/MacOS/Revall -lastFolder "$PWD/build/samples" &
+build/Revall.app/Contents/MacOS/Revall \
+    -openFolders "(\"$PWD/build/samples/情報基礎/レポート\", \"$PWD/build/samples/電子工学/レポート\")" &
 pid=$!
 trap 'kill "$pid" 2>/dev/null || true' EXIT
 sleep 8

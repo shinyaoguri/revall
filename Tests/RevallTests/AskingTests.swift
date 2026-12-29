@@ -135,6 +135,69 @@ import Testing
         #expect(asking.note?.contains("システム設定") == true)
     }
 
+    /// 止められるまで聞き続ける聞き取り
+    private func endless(_ stopped: @escaping @Sendable () -> Void) -> Asking.Listen {
+        { _ in
+            let (events, continuation) = AsyncThrowingStream<Dictation.Event, any Error>.makeStream()
+            continuation.yield(.listening)
+            continuation.yield(.heard("考察が"))
+            return Asking.Hearing(
+                events: events,
+                stop: {
+                    stopped()
+                    continuation.finish()
+                })
+        }
+    }
+
+    private func wait(for asking: Asking, toHear phrase: String) async {
+        for _ in 0..<200 where asking.phrase != phrase { try? await Task.sleep(for: .milliseconds(10)) }
+        #expect(asking.phrase == phrase)
+    }
+
+    @Test func 聞き取りは同時に1つのウィンドウだけで行う() async throws {
+        let workspace = try await open()
+        let turn = ListeningTurn()
+        await confirmation { stopped in
+            let first = Asking(listen: endless { stopped() }, obstacle: { nil }, turn: turn)
+            let second = Asking(listen: endless {}, obstacle: { nil }, turn: turn)
+            first.start(for: workspace)
+            await wait(for: first, toHear: "考察が")
+            second.start(for: workspace)
+            // 止められたほうは、ここまでの文字を残し、勝手に条件にしない
+            #expect(first.stage == .idle)
+            #expect(first.phrase == "考察が")
+            #expect(first.note?.contains("別のウィンドウ") == true)
+            #expect(workspace.filter.isEmpty)
+            await wait(for: second, toHear: "考察が")
+            #expect(second.stage == .listening)
+            second.cancel()
+
+            // 聞き取っていなければ、順番が替わっても何も知らせない
+            turn.take(first)
+            #expect(second.note == nil)
+        }
+    }
+
+    @Test func ウィンドウを閉じると聞き取りを止める() async throws {
+        let workspace = try await open()
+        let defaults = try #require(UserDefaults(suiteName: "Revall-\(UUID().uuidString)"))
+        _ = NSApplication.shared
+        let window = NSWindow(
+            contentRect: CGRect(x: 0, y: 0, width: 300, height: 200), styleMask: [.titled],
+            backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        await confirmation { stopped in
+            let asking = Asking(listen: endless { stopped() }, obstacle: { nil }, turn: ListeningTurn())
+            let desk = Desk(defaults: defaults)
+            desk.place(WindowState(workspace, asking: asking), in: window)
+            asking.start(for: workspace)
+            await wait(for: asking, toHear: "考察が")
+            desk.close(window)
+            #expect(asking.stage == .idle)
+        }
+    }
+
     /// 画面の写しは人が見るまで分からないので、組み立てて描けることだけを確かめる
     @Test func 条件の帯を描ける() async throws {
         let workspace = try await open()

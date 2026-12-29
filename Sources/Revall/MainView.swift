@@ -1,7 +1,6 @@
 import RevallCore
 import RevallDesign
 import SwiftUI
-import UniformTypeIdentifiers
 
 /// 主画面。全員を俯瞰し、選んだレポートを横に開いて読む。俯瞰は消さずに、左へ縮める
 struct MainView: View {
@@ -12,12 +11,12 @@ struct MainView: View {
     }
 
     @Bindable var workspace: Workspace
+    let asking: Asking
     @Binding var isChoosing: Bool
     @Binding var isExporting: Bool
-    @AppStorage("lastFolder") private var lastFolder = ""
+    var title = "revall"
     @State private var face = Face.map
     @State private var isShowingFindings = false
-    @State private var asking = Asking()
     @State private var isAsking = false
 
     var body: some View {
@@ -37,33 +36,17 @@ struct MainView: View {
                 }
             }
             .safeAreaBar(edge: .bottom) { if !workspace.reports.isEmpty { BottomBar(workspace: workspace) } }
-            .navigationTitle(workspace.folder?.url.lastPathComponent ?? "revall")
+            .navigationTitle(title)
             .navigationSubtitle(subtitle)
             .toolbar { toolbar }
         }
         .searchable(text: $workspace.query, placement: .toolbar, prompt: "全員のレポートを検索")
         .sheet(isPresented: $isExporting) { ExportSheet(workspace: workspace) }
-        .fileImporter(isPresented: $isChoosing, allowedContentTypes: [.folder]) { choice in
-            switch choice {
-            case .success(let url): open(url)
-            case .failure(let error): workspace.problem = "フォルダを選べませんでした。\(error.localizedDescription)"
-            }
-        }
-        .dropDestination(for: URL.self) { urls, _ in
-            guard let folder = urls.first(where: \.hasDirectoryPath) else { return false }
-            open(folder)
-            return true
-        }
         .alert(
             "問題がありました", isPresented: hasProblem, presenting: workspace.problem
         ) { _ in
         } message: {
             Text($0)
-        }
-        .onAppear {
-            if workspace.folder == nil, FileManager.default.fileExists(atPath: lastFolder) {
-                open(URL(filePath: lastFolder, directoryHint: .isDirectory))
-            }
         }
     }
 
@@ -73,11 +56,6 @@ struct MainView: View {
         } set: { isShown in
             if !isShown { workspace.problem = nil }
         }
-    }
-
-    private func open(_ url: URL) {
-        workspace.open(url)
-        if let path = workspace.folder?.url.path, path != lastFolder { lastFolder = path }
     }
 
     /// 見えない条件で絞り込まれたままにしない

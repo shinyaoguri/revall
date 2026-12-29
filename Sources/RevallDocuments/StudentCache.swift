@@ -17,9 +17,11 @@ public struct StudentCache: Sendable {
         return (try? JSONDecoder().decode([String: Student?].self, from: data)) ?? [:]
     }
 
-    public func save(_ students: [String: Student?]) throws {
+    /// 控えに加える。ほかのウィンドウが先に書いた分は残す
+    public func add(_ students: [String: Student?]) throws {
         try FileManager.default.createDirectory(
             at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
-        try JSONEncoder().encode(students).write(to: file, options: .atomic)
+        let all = load().merging(students) { _, new in new }
+        try JSONEncoder().encode(all).write(to: file, options: .atomic)
     }
 }
