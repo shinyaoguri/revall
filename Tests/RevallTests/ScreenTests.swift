@@ -46,7 +46,8 @@ import Testing
         let screen = NSHostingView(
             rootView: MainView(
                 workspace: workspace, asking: Asking(), isChoosing: .constant(false),
-                isExporting: .constant(false), sorting: .constant(nil)))
+                isExporting: .constant(false), sorting: .constant(nil),
+                isChoosingPrevious: .constant(false)))
         let window = NSWindow(
             contentRect: CGRect(x: 0, y: 0, width: 1200, height: 720), styleMask: [.titled],
             backing: .buffered, defer: false)
@@ -92,6 +93,46 @@ import Testing
         screen.layoutSubtreeIfNeeded()
         // 案の一覧が出ると、待っているときより高くなる
         #expect(screen.fittingSize.height > waiting + 100)
+        window.close()
+    }
+
+    @Test func 前回と今回の紙面を並べて描ける() async throws {
+        let first = folder.appending(path: "1", directoryHint: .isDirectory)
+        let second = folder.appending(path: "2", directoryHint: .isDirectory)
+        try writePDF([["センサーを使う。", "センサーの値。"]], to: first.appending(path: "a.pdf"))
+        try writePDF([["センサを使う。", "センサーの値。"]], to: second.appending(path: "a.pdf"))
+        let cache = StudentCache(file: folder.appending(path: "cache/students.json"))
+        let old = Workspace(readStudent: nil, cache: cache)
+        old.open(first)
+        await old.settle()
+        old.query = "センサー"
+        await old.settle()
+        old.apply("センサーはセンサと書く")
+        let workspace = Workspace(readStudent: nil, cache: cache)
+        workspace.open(second)
+        await workspace.settle()
+        workspace.compare(with: first)
+        await workspace.settle()
+        let item = try #require(workspace.comparison?.items.first)
+        #expect(item.spots.map(\.state) == [.fixed, .remaining])
+        workspace.reviewingID = item.id
+
+        _ = NSApplication.shared
+        let screen = NSHostingView(
+            rootView: HStack {
+                ReviewList(workspace: workspace)
+                ReviewView(workspace: workspace, item: item)
+            })
+        let window = NSWindow(
+            contentRect: CGRect(x: 0, y: 0, width: 1200, height: 720), styleMask: [.titled],
+            backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.contentView = screen
+        try await Task.sleep(for: .milliseconds(500))
+        screen.layoutSubtreeIfNeeded()
+        let shown = papers(in: screen)
+        #expect(shown.count == 2)
+        #expect(shown.allSatisfy { $0.highlightedSelections?.isEmpty == false })
         window.close()
     }
 

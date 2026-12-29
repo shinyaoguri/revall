@@ -13,9 +13,10 @@
 - 音声か文字で入力した内容から条件を作り、レポートを絞り込む。条件は画面で変更できる
 - 見つかった箇所をまとめて選び、同じコメントを追加する。追加した箇所には、赤い下線と番号が付く
 - 番号とコメントの一覧を入れたPDFを、学生ごとにまとめて書き出す
+- 修正版のフォルダを開いて前回のフォルダと比べ、コメントが修正されたかを確認する。残ったコメントは、同じ番号のまま次の返却に引き継ぐ
 - Apple Intelligenceで、1ページ目から学生名と学籍番号を読み取る。使えないMacではファイル名で表示する
 
-修正版の確認、コメントの音声入力、スキャンや手書きの読み取りはまだありません。
+コメントの音声入力、スキャンや手書きの読み取りはまだありません。
 
 レポートの処理はすべてMacの中で行い、外部へ送りません。元のPDFは変更せず、コメントとグループは同じフォルダの`revall.json`に保存します。
 
@@ -39,6 +40,13 @@ swift scripts/make-samples.swift ~/Desktop/revall-samples 100
 
 ```sh
 swift scripts/make-samples.swift ~/Desktop/revall-mixed 100 --mixed --moodle
+```
+
+「前回のレポートと比較」を試すときは、同じ人数の修正版を別のフォルダに作ります。
+
+```sh
+swift scripts/make-samples.swift ~/Desktop/revall-第1回 30 --moodle
+swift scripts/make-samples.swift ~/Desktop/revall-第1回-修正版 30 --moodle --revised
 ```
 
 ### フィルタ

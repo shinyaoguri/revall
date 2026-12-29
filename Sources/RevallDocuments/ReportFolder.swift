@@ -87,6 +87,20 @@ public struct ReportFolder: Sendable {
         }
     }
 
+    /// 別のフォルダの、このフォルダからの相対パス。まとめて移しても、結びつきが切れないようにする
+    public func relativePath(to other: URL) -> String {
+        let here = url.pathComponents
+        let there = ReportFolder(other).url.pathComponents
+        let shared = zip(here, there).prefix { $0 == $1 }.count
+        let up = Array(repeating: "..", count: here.count - shared)
+        return (up + there[shared...]).joined(separator: "/")
+    }
+
+    /// `relativePath(to:)` の逆
+    public func folder(at relativePath: String) -> URL {
+        ReportFolder(url.appending(path: relativePath, directoryHint: .isDirectory)).url
+    }
+
     public func notebook() throws -> Notebook {
         let file = url.appending(path: Self.notebookName)
         guard FileManager.default.fileExists(atPath: file.path) else { return Notebook() }

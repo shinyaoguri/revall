@@ -221,6 +221,7 @@ extension Workspace {
         let hits = Dictionary(grouping: result.matches, by: \.place.report).mapValues(\.count)
         let targets = Set(checked.map(\.report))
         let marked = Set(notebook.findings.flatMap { $0.targets.map(\.place.report) })
+        let reviews = reviewStates
         let order = Dictionary(uniqueKeysWithValues: opened.enumerated().map { ($1.place.report, $0 + 1) })
         return Dictionary(
             uniqueKeysWithValues: reports.map { report in
@@ -231,6 +232,7 @@ extension Workspace {
                 status.isDimmed = shown.map { !$0.contains(report.id) } ?? false
                 status.order = order[report.id]
                 status.isMarked = marked.contains(report.id)
+                status.review = reviews[report.id]
                 return (report.id, status)
             })
     }

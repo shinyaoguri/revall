@@ -41,6 +41,11 @@ struct RevallApp: App {
                 Button("内容でグループ分け…") { front?.sorting = SortScope(pile: nil) }
                     .disabled(workspace?.reports.isEmpty ?? true)
                 Divider()
+                Button("前回のレポートと比較…") { front?.isChoosingPrevious = true }
+                    .disabled(workspace?.reports.isEmpty ?? true)
+                Button("比較を終了") { workspace?.stopComparing() }
+                    .disabled(workspace?.previous == nil)
+                Divider()
                 Button("次のレポート") { step(by: 1) }.keyboardShortcut("]")
                 Button("前のレポート") { step(by: -1) }.keyboardShortcut("[")
                 Divider()

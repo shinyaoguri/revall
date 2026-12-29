@@ -185,4 +185,13 @@ import Testing
         }
         #expect(ReportFile.ungroupingSingles(themes) == themes)
     }
+
+    @Test func 前回のフォルダを相対パスで覚える() {
+        let round = ReportFolder(folder.appending(path: "情報/第2回", directoryHint: .isDirectory))
+        let previous = folder.appending(path: "情報/第1回", directoryHint: .isDirectory)
+        #expect(round.relativePath(to: previous) == "../第1回")
+        #expect(round.folder(at: "../第1回").path == ReportFolder(previous).url.path)
+        let far = folder.appending(path: "提出/第1回", directoryHint: .isDirectory)
+        #expect(round.folder(at: round.relativePath(to: far)).path == ReportFolder(far).url.path)
+    }
 }
