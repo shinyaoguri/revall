@@ -9,8 +9,8 @@ public struct SearchableText: Sendable {
     public let string: String
     let folded: [UInt32]
     /// `folded` のそれぞれが、元の文字の何番目 (UTF-16) から何番目までにあたるか
-    private let starts: [Int]
-    private let ends: [Int]
+    let starts: [Int]
+    let ends: [Int]
 
     public init(_ string: String) {
         self.string = string

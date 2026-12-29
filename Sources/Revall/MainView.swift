@@ -1,6 +1,7 @@
 import RevallCore
 import RevallDesign
 import SwiftUI
+import UniformTypeIdentifiers
 
 /// 主画面。全員を俯瞰し、選んだレポートを横に開いて読む。俯瞰は消さずに、左へ縮める
 struct MainView: View {
@@ -8,12 +9,15 @@ struct MainView: View {
     private enum Face: String, CaseIterable {
         case map = "アイコン"
         case list = "リスト"
+        /// 前回と比べているときだけ選べる
+        case review = "修正の確認"
     }
 
     @Bindable var workspace: Workspace
     @Binding var isChoosing: Bool
     @Binding var isExporting: Bool
     @Binding var sorting: SortScope?
+    @Binding var isChoosingPrevious: Bool
     var title = "revall"
     @Environment(\.undoManager) private var undoManager
     @State private var face = Face.map
@@ -24,16 +28,38 @@ struct MainView: View {
             GeometryReader { area in
                 HStack(spacing: 0) {
                     overview.frame(width: overviewWidth(in: area.size.width))
-                    if !workspace.opened.isEmpty {
+                    if face == .review {
+                        if let item = workspace.reviewing {
+                            Divider()
+                            ReviewView(workspace: workspace, item: item).frame(maxWidth: .infinity)
+                        }
+                    } else if !workspace.opened.isEmpty {
                         Divider()
                         ReadingView(workspace: workspace).frame(maxWidth: .infinity)
                     }
                 }
             }
+            .fileImporter(isPresented: $isChoosingPrevious, allowedContentTypes: [.folder]) { choice in
+                switch choice {
+                case .success(let url):
+                    workspace.compare(with: url)
+                    if workspace.previous != nil { face = .review }
+                case .failure(let error):
+                    workspace.problem = "フォルダを選択できませんでした。\(error.localizedDescription)"
+                }
+            }
+            .fileDialogDefaultDirectory(workspace.folder?.url.deletingLastPathComponent())
             .safeAreaBar(edge: .bottom) {
-                if !workspace.reports.isEmpty {
+                if workspace.reports.isEmpty {
+                    EmptyView()
+                } else if face == .review {
+                    ReviewBar(workspace: workspace)
+                } else {
                     BottomBar(workspace: workspace, showsSize: face == .map)
                 }
+            }
+            .onChange(of: workspace.previous == nil) { _, isAlone in
+                if isAlone, face == .review { face = .map }
             }
             .navigationTitle(title)
             .navigationSubtitle(subtitle)
@@ -72,6 +98,7 @@ struct MainView: View {
     /// 並べる数が増えるほど、俯瞰を細くする
     private func overviewWidth(in width: CGFloat) -> CGFloat {
         let widths: [CGFloat] = [440, 340, 260, 240]
+        if face == .review { return workspace.reviewing == nil ? width : min(440, (width * 0.4).rounded()) }
         guard !workspace.opened.isEmpty else { return width }
         // 一覧は、文を読める幅を残す
         let wanted = max(widths[min(workspace.opened.count, widths.count) - 1], face == .list ? 320 : 0)
@@ -95,6 +122,7 @@ struct MainView: View {
                 switch face {
                 case .map: MapView(workspace: workspace) { sorting = SortScope(pile: $0) }
                 case .list: MatchList(workspace: workspace)
+                case .review: ReviewList(workspace: workspace)
                 }
             }
         }
@@ -154,7 +182,9 @@ struct MainView: View {
     @ToolbarContentBuilder private var toolbar: some ToolbarContent {
         ToolbarItem {
             Picker("表示方法", selection: $face) {
-                ForEach(Face.allCases, id: \.self) { Text($0.rawValue).tag($0) }
+                ForEach(Face.allCases.filter { $0 != .review || workspace.previous != nil }, id: \.self) {
+                    Text($0.rawValue).tag($0)
+                }
             }
             .pickerStyle(.segmented)
             .disabled(workspace.reports.isEmpty)
@@ -162,6 +192,11 @@ struct MainView: View {
         ToolbarItem {
             Button("内容でグループ分け", systemImage: "rectangle.3.group") { sorting = SortScope(pile: nil) }
                 .help("内容が似ているレポートをグループにまとめる")
+                .disabled(workspace.reports.isEmpty)
+        }
+        ToolbarItem {
+            Button("前回のレポートと比較", systemImage: "arrow.left.arrow.right") { isChoosingPrevious = true }
+                .help("前回のコメントが修正されたかを確認")
                 .disabled(workspace.reports.isEmpty)
         }
         ToolbarItem {

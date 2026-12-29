@@ -14,6 +14,8 @@ public struct ReportThumb: View {
         /// 並べて開いているときの、左からの番号
         public var order: Int?
         public var isMarked = false
+        /// 前回のコメントの状態。比べていなければ `nil`
+        public var review: FindingState?
 
         public init() {}
     }
@@ -81,6 +83,15 @@ public struct ReportThumb: View {
             }
             .overlay(alignment: .topTrailing) {
                 if let order = status.order { OrderBadge(order).offset(x: 7, y: -7) }
+            }
+            .overlay(alignment: .bottomTrailing) {
+                if let review = status.review {
+                    Image(systemName: review.symbol)
+                        .foregroundStyle(review.tint)
+                        .background(Look.paper, in: .circle)
+                        .offset(x: 5, y: 5)
+                        .accessibilityLabel(review.title)
+                }
             }
             .overlay(alignment: .topLeading) {
                 if status.isMarked {

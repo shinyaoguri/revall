@@ -54,9 +54,11 @@ public struct ReturnItem: Hashable, Sendable {
         self.targets = targets
     }
 
-    /// 例: 2ページ（2か所）、4ページ
+    /// 例: 2ページ（2か所）、4ページ。場所の分からないものだけなら「レポート全体」
     public var pages: String {
-        Dictionary(grouping: targets, by: \.place.page).sorted { $0.key < $1.key }
+        let targets = targets.filter { $0.place.length > 0 }
+        guard !targets.isEmpty else { return "レポート全体" }
+        return Dictionary(grouping: targets, by: \.place.page).sorted { $0.key < $1.key }
             .map { "\($0.key + 1)ページ" + ($0.value.count > 1 ? "（\($0.value.count)か所）" : "") }
             .joined(separator: "、")
     }
@@ -74,10 +76,14 @@ public struct Notebook: Codable, Equatable, Sendable {
     ///
     /// 返した後に指摘を取り消しても残し、同じ番号を別の指摘に使わない。
     private var issued: [String: [String: Int]] = [:]
+    /// 前回のレポートのフォルダ。このフォルダからの相対パス
+    public private(set) var previous: String?
+    /// 前回の指摘が直ったかを、人が決めた結果。決めていないものは持たない
+    private var reviews: [String: ReviewState] = [:]
 
     public init() {}
 
-    private enum CodingKeys: CodingKey { case version, findings, piles, issued }
+    private enum CodingKeys: CodingKey { case version, findings, piles, issued, previous, reviews }
 
     public init(from decoder: any Decoder) throws {
         let values = try decoder.container(keyedBy: CodingKeys.self)
@@ -85,6 +91,8 @@ public struct Notebook: Codable, Equatable, Sendable {
         findings = try values.decode([Finding].self, forKey: .findings)
         piles = try values.decodeIfPresent(Arrangement.self, forKey: .piles) ?? Arrangement()
         issued = try values.decodeIfPresent([String: [String: Int]].self, forKey: .issued) ?? [:]
+        previous = try values.decodeIfPresent(String.self, forKey: .previous)
+        reviews = try values.decodeIfPresent([String: ReviewState].self, forKey: .reviews) ?? [:]
     }
 
     private func numbering(for report: String) -> [(finding: Finding.ID, item: ReturnItem)] {
@@ -104,10 +112,78 @@ public struct Notebook: Codable, Equatable, Sendable {
     /// 番号はレポートごとに 1 から振る。同じ指摘は、何か所にあっても同じ番号にする
     public func items(for report: String) -> [ReturnItem] { numbering(for: report).map(\.item) }
 
+    /// レポートに付けた指摘と、その番号
+    func numberedFindings(for report: String) -> [(finding: Finding, number: Int)] {
+        let known = Dictionary(uniqueKeysWithValues: findings.map { ($0.id, $0) })
+        return numbering(for: report).compactMap { id, item in known[id].map { ($0, item.number) } }
+    }
+
     public func numbered(for report: String) -> [NumberedTarget] {
         items(for: report).flatMap { item in
             item.targets.map { NumberedTarget(number: item.number, target: $0) }
         }
+    }
+
+    /// 比べる相手を決める。替えると、前の相手について決めた結果は消える
+    public mutating func link(previous path: String?) {
+        guard path != previous else { return }
+        previous = path
+        reviews = [:]
+    }
+
+    /// 人が決めた結果。決めていなければ、アプリの見分けた結果
+    public func state(of item: ReviewItem) -> ReviewState { reviews[item.id] ?? item.state }
+    public func isDecided(_ item: ReviewItem) -> Bool { reviews[item.id] != nil }
+
+    /// - Parameter state: `nil` なら、アプリの見分けた結果に戻す
+    public mutating func decide(_ state: ReviewState?, for items: [ReviewItem]) {
+        for item in items {
+            reviews[item.id] = state
+            // 直ったことにしたものは、引き継いでいれば外す
+            if self.state(of: item) != .remaining { drop(item) }
+        }
+    }
+
+    private mutating func drop(_ item: ReviewItem) {
+        findings = findings.compactMap { finding in
+            guard finding.id == item.finding.id else { return finding }
+            let targets = finding.targets.filter { $0.place.report != item.report }
+            guard !targets.isEmpty else { return nil }
+            return Finding(id: finding.id, text: finding.text, query: finding.query, targets: targets)
+        }
+    }
+
+    /// 前回の指摘を、同じ番号のまま今回のレポートにも付ける。すでに引き継いだものは変えない
+    public mutating func carry(_ items: [ReviewItem]) {
+        for item in items where !hasCarried(item) {
+            // 直っていない箇所だけを引き継ぐ。人が「未修正」にしただけなら、分かっている箇所をすべて使う
+            let remaining = item.spots.filter { $0.state == .remaining }
+            var targets = (remaining.isEmpty ? item.spots : remaining).compactMap(\.now).map {
+                FindingTarget(place: $0.place, digest: item.digest, hit: $0.hit)
+            }
+            // 場所が分からなくても、一覧には載せる
+            if targets.isEmpty {
+                targets = [FindingTarget(place: .top(of: item.report), digest: item.digest, hit: "")]
+            }
+            if let index = findings.firstIndex(where: { $0.id == item.finding.id }) {
+                let known = findings[index]
+                findings[index] = Finding(
+                    id: known.id, text: known.text, query: known.query, targets: known.targets + targets)
+            } else {
+                findings.append(
+                    Finding(
+                        id: item.finding.id, text: item.finding.text, query: item.finding.query,
+                        targets: targets))
+            }
+            if issued[item.report]?.values.contains(item.number) != true {
+                issued[item.report, default: [:]][item.finding.id.uuidString] = item.number
+            }
+        }
+    }
+
+    public func hasCarried(_ item: ReviewItem) -> Bool {
+        findings.first { $0.id == item.finding.id }?.targets.contains { $0.place.report == item.report }
+            ?? false
     }
 
     /// 学生に返したレポートの番号を、これから変わらないようにする

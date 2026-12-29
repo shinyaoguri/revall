@@ -226,6 +226,60 @@ import Testing
         #expect(statuses["3.pdf"]?.order == 1)
     }
 
+    @Test func 前回のフォルダと比べ未修正のコメントを引き継ぐ() async throws {
+        let first = folder.appending(path: "第1回", directoryHint: .isDirectory)
+        let second = folder.appending(path: "第1回 修正版", directoryHint: .isDirectory)
+        func write(_ number: Int, _ text: String, to round: URL, id: Int) throws {
+            let name = "k2600\(number) 学生\(number)_\(id + number)_assignsubmission_file"
+            try writePDF([["1. 方法", text]], to: round.appending(path: "\(name)/report.pdf"))
+        }
+        for number in 1...4 { try write(number, "距離を測るセンサーを台車に付けた。", to: first, id: 1000) }
+        try write(1, "距離を測るセンサを台車に付けた。", to: second, id: 2000)
+        try write(2, "距離を測るセンサーを台車に付けた。", to: second, id: 2000)
+        try write(3, "台車の前にセンサーがある。", to: second, id: 2000)
+
+        let cache = StudentCache(file: folder.appending(path: "cache/students.json"))
+        let old = Workspace(readStudent: nil, cache: cache)
+        old.open(first)
+        await old.settle()
+        old.query = "センサー"
+        await old.settle()
+        old.apply("「センサー」は「センサ」と書く")
+
+        let workspace = Workspace(readStudent: nil, cache: cache)
+        workspace.open(second)
+        await workspace.settle()
+        workspace.compare(with: second)
+        #expect(workspace.problem != nil)
+        workspace.problem = nil
+        workspace.compare(with: first)
+        await workspace.settle()
+        let comparison = try #require(workspace.comparison)
+        #expect(comparison.items.map(workspace.state(of:)) == [.fixed, .remaining, .needsCheck])
+        #expect(comparison.missing.count == 1)
+        #expect(Set(workspace.reviewStates.values) == [.fixed, .remaining, .needsCheck])
+
+        workspace.decide(.remaining, for: [comparison.items[2]])
+        #expect(workspace.carriable.count == 2)
+        workspace.carryRemaining()
+        #expect(workspace.carriable.isEmpty)
+        #expect(workspace.exportTargets(includingUnmarked: false).count == 2)
+
+        // 結びつきと決めた結果は、開き直しても残る
+        let reopened = Workspace(readStudent: nil, cache: cache)
+        reopened.open(second)
+        await reopened.settle()
+        let items = try #require(reopened.comparison?.items)
+        #expect(items.map(reopened.state(of:)) == [.fixed, .remaining, .remaining])
+        reopened.decide(.fixed, for: [items[1]])
+        #expect(reopened.exportTargets(includingUnmarked: false).map(\.id) == [items[2].report])
+        reopened.stopComparing()
+        #expect(reopened.previous == nil)
+        #expect(reopened.comparison == nil)
+        // 前回のフォルダは変えない
+        #expect(try ReportFolder(first).notebook() == old.notebook)
+    }
+
     @Test func 差し替わったレポートの指摘は位置を示さず数で知らせる() async throws {
         try writeReports()
         let workspace = await open()

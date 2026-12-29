@@ -12,9 +12,10 @@
 - 選んだレポートをその場で開き、4人まで横に並べて、同じ見出しの位置でそろえて読む
 - 見つかった箇所をまとめて選び、同じコメントを追加する。追加した箇所には、赤い下線と番号が付く
 - 番号とコメントの一覧を入れたPDFを、学生ごとにまとめて書き出す
+- 修正版のフォルダを開いて前回のフォルダと比べ、コメントが修正されたかを確認する。残ったコメントは、同じ番号のまま次の返却に引き継ぐ
 - Apple Intelligenceで、1ページ目から学生名と学籍番号を読み取る。使えないMacではファイル名で表示する
 
-修正版の確認、音声入力、スキャンや手書きの読み取りはまだありません。
+音声入力、スキャンや手書きの読み取りはまだありません。
 
 レポートの処理はすべてMacの中で行い、外部へ送りません。元のPDFは変更せず、コメントとグループは同じフォルダの`revall.json`に保存します。
 
@@ -38,6 +39,13 @@ swift scripts/make-samples.swift ~/Desktop/revall-samples 100
 
 ```sh
 swift scripts/make-samples.swift ~/Desktop/revall-mixed 100 --mixed --moodle
+```
+
+「前回のレポートと比較」を試すときは、同じ人数の修正版を別のフォルダに作ります。
+
+```sh
+swift scripts/make-samples.swift ~/Desktop/revall-第1回 30 --moodle
+swift scripts/make-samples.swift ~/Desktop/revall-第1回-修正版 30 --moodle --revised
 ```
 
 変更したら `./scripts/check.sh` で整形・ビルド・テストを確かめます。

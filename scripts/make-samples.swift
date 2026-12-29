@@ -1,12 +1,14 @@
 // 架空のレポートの PDF を作る。学生の実物を使わずに試すためのもの。
 //
-//   swift scripts/make-samples.swift <フォルダ> [人数] [--mixed] [--moodle]
+//   swift scripts/make-samples.swift <フォルダ> [人数] [--mixed] [--moodle] [--revised]
 //
 // --mixed を付けると、4 つのテーマの違う文章を、分けずに 1 つのフォルダへ入れる。「内容でグループ分け」を試すためのもの。
+// --revised を付けると、修正版にする。直した人、文ごと書き直した人、直していない人、出していない人が混ざる。
 // --moodle を付けると、Moodle からまとめてダウンロードしたときのように、学生ごとのフォルダへ入れる。
 import AppKit
 
 let isMixed = CommandLine.arguments.contains("--mixed")
+let isRevised = CommandLine.arguments.contains("--revised")
 let isMoodle = CommandLine.arguments.contains("--moodle")
 let arguments = CommandLine.arguments.dropFirst().filter { !$0.hasPrefix("--") }
 let folder = URL(filePath: arguments.first ?? "build/samples")
@@ -70,15 +72,25 @@ func mixedBody(_ index: Int) -> [String] {
     return [shared[0] + lines[0], lines[1] + shared[1], lines[2] + lines[3] + shared[2]]
 }
 
+func revised(_ text: String, _ index: Int) -> String {
+    switch index / 2 % 3 {
+    case 0: text.replacing("センサー", with: "センサ")
+    case 1: text.replacing("距離を測るセンサーを台車の前面に取り付けた", with: "台車の前に、距離を測る部品を付けた")
+    default: text
+    }
+}
+
 for index in 0..<count {
     let theme =
         isMixed
         ? (folder: "課題", title: "制作レポート", body: mixedBody(index)) : themes[index % themes.count]
+    if isRevised, index % 10 == 9 { continue }
+    let body = isRevised ? theme.body.map { revised($0, index) } : theme.body
     let number = String(format: "K26%03d", index + 1)
     let name = "\(family[index % family.count]) \(given[index % given.count])"
     let text = NSMutableAttributedString(
         string: "\(theme.title)\n\n", attributes: [.font: NSFont.boldSystemFont(ofSize: 18)])
-    let sections = zip(["1. 目的", "2. 方法", "3. 結果"], theme.body).map { "\($0)\n\($1)\n\n" }.joined()
+    let sections = zip(["1. 目的", "2. 方法", "3. 結果"], body).map { "\($0)\n\($1)\n\n" }.joined()
     text.append(
         NSAttributedString(
             string: "学籍番号 \(number)　氏名 \(name)\n\n\(sections)",

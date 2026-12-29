@@ -57,11 +57,18 @@ final class Workspace {
     var peeked: Report.ID?
     /// 山の変更を取り消すために使う、画面の取り消し
     @ObservationIgnored weak var undoManager: UndoManager?
+    /// 前回のレポートのフォルダ。修正版を開いているときだけ持つ
+    var previous: Workspace?
+    /// 前回と比べた結果。比べている途中は `nil`
+    var comparison: Comparison?
+    /// 修正を確かめている指摘
+    var reviewingID: ReviewItem.ID?
+    @ObservationIgnored var comparing: Task<Void, Never>?
     @ObservationIgnored private var headings: [String: [Heading]] = [:]
     @ObservationIgnored private var nextSlot = 0
 
-    private let readStudent: ReadStudent?
-    private let cache: StudentCache
+    let readStudent: ReadStudent?
+    let cache: StudentCache
     private var loading: Task<Void, Never>?
     private var searching: Task<Void, Never>?
     private var writing: Task<Void, Never>?
@@ -69,7 +76,11 @@ final class Workspace {
     /// 内蔵の言語モデルが使えるか
     var canReadNames: Bool { readStudent != nil }
 
-    init(readStudent: ReadStudent?, cache: StudentCache = .standard) {
+    /// 結びつけた前回のフォルダも読むか
+    private let followsPrevious: Bool
+
+    init(readStudent: ReadStudent?, cache: StudentCache = .standard, followsPrevious: Bool = true) {
+        self.followsPrevious = followsPrevious
         self.readStudent = readStudent
         self.cache = cache
     }
@@ -111,12 +122,14 @@ final class Workspace {
         namesLeft = 0
         reading = (0, files.count)
         loading = Task { await load(files) }
+        if followsPrevious { openPrevious() }
     }
 
     /// ウィンドウを閉じた後に、読み込みを続けたり、全員分の文字と画像をメモリに残したりしない
     func close() {
         loading?.cancel()
         searching?.cancel()
+        forgetComparison()
         undoManager?.removeAllActions(withTarget: self)
         reports = []
         result = SearchResult()
@@ -125,6 +138,7 @@ final class Workspace {
     /// 読み込みと検索が終わるまで待つ (テスト用)
     func settle() async {
         await loading?.value
+        await comparing?.value
         await searching?.value
         await writing?.value
     }
@@ -180,6 +194,9 @@ final class Workspace {
         case nil: error.localizedDescription
         }
     }
+
+    /// 読み込みと、学生名の読み取りが終わるまで待つ
+    func finishLoading() async { await loading?.value }
 
     private func readNames(into students: inout [String: Student?]) async {
         guard let readStudent else { return }
@@ -628,7 +645,7 @@ final class Workspace {
     }
 
     /// 保存できたときだけ、画面の指摘を変える
-    private func save(_ changed: Notebook) -> Bool {
+    func save(_ changed: Notebook) -> Bool {
         do {
             try folder?.save(changed)
             notebook = changed
