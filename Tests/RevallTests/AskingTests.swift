@@ -47,7 +47,7 @@ import Testing
             listen: {
                 hints = $0
                 return Asking.Hearing(events: events, stop: { continuation.finish() })
-            }, read: { _ in answer }, obstacle: { nil })
+            }, read: { _ in answer }, obstacle: { nil }, turn: ListeningTurn())
         asking.start(for: workspace)
         continuation.yield(.listening)
         continuation.yield(.heard("考察が短くて"))
@@ -128,7 +128,8 @@ import Testing
         let (events, continuation) = AsyncThrowingStream<Dictation.Event, any Error>.makeStream()
         continuation.finish(throwing: DictationError.denied)
         let asking = Asking(
-            listen: { _ in Asking.Hearing(events: events, stop: {}) }, obstacle: { nil })
+            listen: { _ in Asking.Hearing(events: events, stop: {}) }, obstacle: { nil },
+            turn: ListeningTurn())
         asking.start(for: workspace)
         await asking.settle()
         #expect(asking.stage == .idle)
