@@ -10,12 +10,14 @@ struct MapView: View {
     let sort: (Pile.ID) -> Void
     @State private var renaming: Pile.ID?
     @State private var newName = ""
+    @AppStorage(MapLayout.sizeKey) private var size = MapLayout.standardSize
 
     var body: some View {
         let piles = workspace.piles
         let statuses = workspace.thumbStatuses
         GeometryReader { area in
-            let layout = MapLayout(area: area.size, counts: piles.map(\.reports.count) + [0])
+            let layout = MapLayout(
+                width: area.size.width, piles: piles.count + 1, isPlain: workspace.isUnsorted, size: size)
             // 最後の 1 つは、新しい山を作る枠
             let rowStarts = Array(stride(from: 0, to: piles.count + 1, by: layout.columns))
             ScrollViewReader { scroller in
@@ -60,6 +62,7 @@ struct MapView: View {
         if index < piles.count {
             PileView(
                 workspace: workspace, pile: piles[index], others: piles, statuses: statuses, layout: layout,
+                severals: workspace.ownersOfMany,
                 rename: {
                     newName = piles[index].id
                     renaming = piles[index].id
@@ -80,28 +83,26 @@ private struct PileView: View {
     let others: [Pile]
     let statuses: [Report.ID: ReportThumb.Status]
     let layout: MapLayout
+    let severals: Set<String>
     let rename: () -> Void
     let sort: () -> Void
     @State private var isTargeted = false
 
-    private var hits: Int { pile.reports.count { statuses[$0.id, default: .init()].hits > 0 } }
+    private var hits: Int {
+        Set(pile.reports.filter { statuses[$0.id, default: .init()].hits > 0 }.map(\.file.owner)).count
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            HStack(alignment: .firstTextBaseline, spacing: Space.s) {
-                Text(pile.name).font(.headline).lineLimit(1).help(pile.name)
-                Text("\(pile.reports.count)人").font(.subheadline).foregroundStyle(.secondary)
-                Spacer(minLength: 0)
-                if hits > 0 { Text("\(hits)人が一致").font(.subheadline).fixedSize() }
-            }
-            .frame(height: MapLayout.headerHeight, alignment: .top)
+            // 1 つも分けていなければ、山の名前と箱は意味を持たない
+            if !layout.isPlain { header }
             WrapLayout(cell: layout.cell) {
                 ForEach(pile.reports) { report in thumb(report) }
             }
         }
-        .padding(Space.m)
+        .padding(layout.isPlain ? 0 : Space.m)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .background(isTargeted ? AnyShapeStyle(.tint.opacity(0.2)) : AnyShapeStyle(.quinary), in: shape)
+        .background(fill, in: shape)
         .contentShape(shape)
         .dropDestination(for: String.self) { ids, _ in
             workspace.move(ids, to: pile.id) != nil
@@ -118,7 +119,22 @@ private struct PileView: View {
             }
         }
         .accessibilityElement(children: .contain)
-        .accessibilityLabel("\(pile.name)、\(pile.reports.count)人")
+        .accessibilityLabel("\(pile.name)、\(pile.people)人")
+    }
+
+    private var header: some View {
+        HStack(alignment: .firstTextBaseline, spacing: Space.s) {
+            Text(pile.name).font(.headline).lineLimit(1).help(pile.name)
+            Text("\(pile.people)人").font(.subheadline).foregroundStyle(.secondary)
+            Spacer(minLength: 0)
+            if hits > 0 { Text("\(hits)人が一致").font(.subheadline).fixedSize() }
+        }
+        .frame(height: MapLayout.headerHeight, alignment: .top)
+    }
+
+    private var fill: AnyShapeStyle {
+        if isTargeted { return AnyShapeStyle(.tint.opacity(0.2)) }
+        return layout.isPlain ? AnyShapeStyle(.clear) : AnyShapeStyle(.quinary)
     }
 
     private var shape: RoundedRectangle { RoundedRectangle(cornerRadius: Space.s) }
@@ -126,13 +142,15 @@ private struct PileView: View {
     private func thumb(_ report: Report) -> some View {
         let status = statuses[report.id, default: .init()]
         return ReportThumb(
-            image: report.thumbnail?.image, name: layout.showsNames ? report.title : nil, width: layout.thumb,
-            status: status
+            image: report.thumbnail?.image, name: layout.showsNames ? report.title : nil,
+            detail: severals.contains(report.file.owner) ? report.fileName : report.student?.number ?? "",
+            width: layout.thumb, status: status
         )
         .onTapGesture {
             workspace.openReport(report.id, adding: NSEvent.modifierFlags.contains(.command))
         }
         .draggable(report.id)
+        .help([report.title, report.subtitle].filter { !$0.isEmpty }.joined(separator: "\n"))
         .onHover { if $0 { workspace.peeked = report.id } }
         .focusable(interactions: .activate)
         .onKeyPress(keys: [.return, .space]) { press in

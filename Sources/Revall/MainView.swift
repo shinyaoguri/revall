@@ -30,7 +30,7 @@ struct MainView: View {
                     }
                 }
             }
-            .safeAreaBar(edge: .bottom) { if !workspace.reports.isEmpty { BottomBar(workspace: workspace) } }
+            .safeAreaBar(edge: .bottom) { if !workspace.reports.isEmpty { BottomBar(workspace: workspace, showsSize: face == .map) } }
             .navigationTitle(title)
             .navigationSubtitle(subtitle)
             .toolbar { toolbar }
@@ -99,11 +99,22 @@ struct MainView: View {
     private var subtitle: String {
         guard workspace.folder != nil, workspace.reading == nil else { return "" }
         guard workspace.isShowingMatches else {
-            return "\(workspace.reports.count)人・\(workspace.piles.count)つの山"
+            return countTitle
         }
         let found = workspace.result.matches
-        let count = SelectionCount(people: Set(found.map(\.place.report)).count, places: found.count)
+        let count = SelectionCount(
+            people: workspace.people(Set(found.map(\.place.report))), places: found.count)
         return workspace.result.isTruncated ? "多いため、始めの\(found.count)か所だけ表示" : "\(count.title)が一致"
+    }
+
+    /// 例: 40人・42件・3つの山
+    private var countTitle: String {
+        let files = workspace.reports.count
+        let people = Set(workspace.reports.map(\.file.owner)).count
+        var parts = ["\(people)人"]
+        if files != people { parts.append("\(files)件") }
+        if !workspace.isUnsorted { parts.append("\(workspace.piles.count)つの山") }
+        return parts.joined(separator: "・")
     }
 
     /// 検索に漏れがありうることと、名前を読んでいる途中であることを、黙っていない
@@ -125,7 +136,7 @@ struct MainView: View {
                     Text("学生名を読み取り中（残り\(workspace.namesLeft)）")
                     ProcessingPlaceLabel(.thisMac)
                 }
-            } else if !workspace.canReadNames {
+            } else if !workspace.canReadNames, workspace.reports.contains(where: { $0.student == nil }) {
                 Text("Apple Intelligenceを使えないため、学生名の代わりにファイル名を表示しています。")
                     .foregroundStyle(.secondary)
             }

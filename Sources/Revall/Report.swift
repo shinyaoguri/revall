@@ -30,6 +30,8 @@ struct Pile: Identifiable {
     /// 手で作った山。名前を変えたり、なくしたりできる
     let isAdded: Bool
 
+    /// 人数。1 人が複数の PDF を出していても、1 人と数える
+    var people: Int { Set(reports.map(\.file.owner)).count }
     var name: String { Self.name(of: id) }
 
     static func name(of id: ID) -> String { id == Arrangement.unsorted ? "まだ分けていない" : id }

@@ -160,7 +160,11 @@ final class Workspace {
         guard !Task.isCancelled else { return }
         let order = Dictionary(uniqueKeysWithValues: files.enumerated().map { ($1.path, $0) })
         var students = cache.load()
-        for index in loaded.indices { loaded[index].student = students[loaded[index].text.digest] ?? nil }
+        for index in loaded.indices {
+            // フォルダの名前は名簿と同じなので、本文から読み取ったものより確か
+            loaded[index].student =
+                loaded[index].file.student ?? students[loaded[index].text.digest] ?? nil
+        }
         reports = loaded.sorted { order[$0.id, default: 0] < order[$1.id, default: 0] }
         unread.sort { order[$0.id, default: 0] < order[$1.id, default: 0] }
         reading = nil
@@ -179,7 +183,9 @@ final class Workspace {
 
     private func readNames(into students: inout [String: Student?]) async {
         guard let readStudent else { return }
-        let targets = reports.filter { students[$0.text.digest] == nil && !$0.text.hasNoText }
+        let targets = reports.filter {
+            $0.file.student == nil && students[$0.text.digest] == nil && !$0.text.hasNoText
+        }
         namesLeft = targets.count
         for report in targets {
             let first = report.text.pages.first { !$0.isEmpty }?.string ?? ""
@@ -215,6 +221,20 @@ final class Workspace {
             Pile(id: $0, reports: members[$0] ?? [], isAdded: arrangement.added.contains($0))
         }
         .filter { $0.isAdded || !$0.reports.isEmpty }
+    }
+
+    /// まだ何にも分けていない。俯瞰は、全員をそのまま並べる
+    var isUnsorted: Bool { piles.map(\.id) == [Arrangement.unsorted] }
+
+    /// レポートを出した人の数。1 人が複数の PDF を出していても、1 人と数える
+    func people(_ ids: Set<Report.ID>) -> Int {
+        Set(reports.filter { ids.contains($0.id) }.map(\.file.owner)).count
+    }
+
+    /// 1 人で複数の PDF を出した人
+    var ownersOfMany: Set<String> {
+        let sizes = reports.reduce(into: [String: Int]()) { $0[$1.file.owner, default: 0] += 1 }
+        return Set(sizes.filter { $0.value > 1 }.keys)
     }
 
     private var folders: [String] {
@@ -494,7 +514,7 @@ final class Workspace {
     // MARK: - 指摘
 
     var selection: SelectionCount {
-        SelectionCount(people: Set(checked.map(\.report)).count, places: checked.count)
+        SelectionCount(people: people(Set(checked.map(\.report))), places: checked.count)
     }
 
     /// 紙面に書く赤ペン

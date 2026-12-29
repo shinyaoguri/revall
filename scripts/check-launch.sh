@@ -6,7 +6,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 
 swift scripts/make-samples.swift build/samples/情報基礎/レポート
-swift scripts/make-samples.swift build/samples/電子工学/レポート 30
+swift scripts/make-samples.swift build/samples/電子工学/レポート 30 --mixed --moodle
 # 前に開いたフォルダの設定を変えずに、見本を開く
 build/Revall.app/Contents/MacOS/Revall \
     -openFolders "(\"$PWD/build/samples/情報基礎/レポート\", \"$PWD/build/samples/電子工学/レポート\")" &

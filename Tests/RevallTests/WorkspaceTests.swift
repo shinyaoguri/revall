@@ -71,6 +71,31 @@ import Testing
         #expect(reopened.piles.map { $0.reports.count } == [1, 2])
     }
 
+    @Test func 学生ごとのフォルダは山にせず名前と番号を読む() async throws {
+        let first = "k26001 青木　さくら_1000001_assignsubmission_file"
+        let second = "k26002 石田　蓮_1000002_assignsubmission_file"
+        for path in ["\(first)/report.pdf", "\(first)/図.pdf", "\(second)/report.pdf"] {
+            try writePDF([["センサーを使う。"]], to: folder.appending(path: path))
+        }
+        // 名前はフォルダから分かるので、言語モデルには読ませない
+        let workspace = await open { _, _ in
+            Issue.record("読み取りは要らない")
+            return nil
+        }
+        #expect(workspace.isUnsorted)
+        #expect(workspace.piles.map(\.people) == [2])
+        #expect(workspace.reports.map(\.title) == ["青木 さくら", "青木 さくら", "石田 蓮"])
+        #expect(workspace.reports.last?.student?.number == "k26002")
+        #expect(workspace.ownersOfMany.count == 1)
+        workspace.query = "センサー"
+        await workspace.settle()
+        #expect(workspace.selection.title == "2人・3か所")
+
+        workspace.move(["\(second)/report.pdf"], to: nil, naming: "光")
+        #expect(workspace.piles.map(\.name) == ["光", "まだ分けていない"])
+        #expect(!workspace.isUnsorted)
+    }
+
     /// 距離と植物の 2 つのテーマが、1 つのフォルダに混ざっている
     private func writeMixedReports() throws {
         for index in 0..<10 {

@@ -1,12 +1,14 @@
 // 架空のレポートの PDF を作る。学生の実物を使わずに試すためのもの。
 //
-//   swift scripts/make-samples.swift <フォルダ> [人数] [--mixed]
+//   swift scripts/make-samples.swift <フォルダ> [人数] [--mixed] [--moodle]
 //
 // --mixed を付けると、4 つのテーマの違う文章を、分けずに 1 つのフォルダへ入れる。「内容で分ける」を試すためのもの。
+// --moodle を付けると、Moodle からまとめてダウンロードしたときのように、学生ごとのフォルダへ入れる。
 import AppKit
 
 let isMixed = CommandLine.arguments.contains("--mixed")
-let arguments = CommandLine.arguments.dropFirst().filter { $0 != "--mixed" }
+let isMoodle = CommandLine.arguments.contains("--moodle")
+let arguments = CommandLine.arguments.dropFirst().filter { !$0.hasPrefix("--") }
 let folder = URL(filePath: arguments.first ?? "build/samples")
 let count = arguments.dropFirst().first.flatMap(Int.init) ?? 12
 let family = ["青木", "石田", "上田", "大野", "川口", "木村"]
@@ -82,7 +84,8 @@ for index in 0..<count {
             string: "学籍番号 \(number)　氏名 \(name)\n\n\(sections)",
             attributes: [.font: NSFont.systemFont(ofSize: 12)]))
 
-    let url = folder.appending(path: "\(theme.folder)/\(number).pdf")
+    let submission = "\(number) \(name)_\(1_000_001 + index)_assignsubmission_file/report"
+    let url = folder.appending(path: "\(isMoodle ? submission : "\(theme.folder)/\(number)").pdf")
     try FileManager.default.createDirectory(
         at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
     var box = CGRect(x: 0, y: 0, width: 595, height: 842)

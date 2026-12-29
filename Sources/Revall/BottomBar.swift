@@ -5,6 +5,9 @@ import SwiftUI
 /// 画面の下の帯。左はポインタを重ねたレポート、右は対象にまとめて行う動作
 struct BottomBar: View {
     let workspace: Workspace
+    /// 俯瞰の紙の大きさを変えるつまみを出す
+    let showsSize: Bool
+    @AppStorage(MapLayout.sizeKey) private var size = MapLayout.standardSize
     @State private var isWriting = false
     @State private var draft = ""
 
@@ -21,6 +24,19 @@ struct BottomBar: View {
                     isWriting = true
                 }
                 .popover(isPresented: $isWriting, arrowEdge: .top) { editor }
+            }
+            if showsSize {
+                Slider(value: $size, in: MapLayout.sizes) {
+                    Text("紙の大きさ")
+                } minimumValueLabel: {
+                    Image(systemName: "square.grid.3x3")
+                } maximumValueLabel: {
+                    Image(systemName: "square.grid.2x2")
+                }
+                .labelsHidden()
+                .controlSize(.small)
+                .frame(width: 150)
+                .help("俯瞰に並べる紙の大きさ")
             }
         }
         .padding(.horizontal, Space.m)
