@@ -108,7 +108,7 @@ import Testing
         #expect(workspace.piles.map(\.name) == names)
     }
 
-    @Test func 1つの山だけを内容で分ける() async throws {
+    @Test func 選んだ山だけを内容で分ける() async throws {
         try writeMixedReports()
         try writeReports()
         let workspace = await open()
