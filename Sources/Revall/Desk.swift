@@ -11,6 +11,8 @@ final class WindowState: Identifiable {
     var isChoosing = false
     /// 書き出しのシートを出している
     var isExporting = false
+    /// 比べる前回のフォルダを選んでいる
+    var isChoosingPrevious = false
     /// 内容で分けるシートの範囲。`nil` なら出していない
     var sorting: SortScope?
     @ObservationIgnored fileprivate(set) weak var window: NSWindow?

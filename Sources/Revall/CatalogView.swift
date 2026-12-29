@@ -17,6 +17,7 @@ struct CatalogView: View {
         var marked = ReportThumb.Status()
         marked.hits = 1
         marked.isMarked = true
+        marked.review = .remaining
         var opened = target
         opened.order = 1
         return [dimmed, target, marked, opened]

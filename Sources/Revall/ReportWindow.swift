@@ -29,7 +29,8 @@ struct ReportWindow: View {
     var body: some View {
         MainView(
             workspace: state.workspace, isChoosing: $state.isChoosing, isExporting: $state.isExporting,
-            sorting: $state.sorting, title: desk.title(of: state.workspace)
+            sorting: $state.sorting, isChoosingPrevious: $state.isChoosingPrevious,
+            title: desk.title(of: state.workspace)
         )
         .frame(minWidth: 900, minHeight: 500)
         .fileImporter(

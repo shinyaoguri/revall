@@ -27,7 +27,9 @@ public struct Student: Codable, Hashable, Sendable {
         var words = fullName.split(whereSeparator: \.isWhitespace).map(String.init)
         guard !words.isEmpty else { return nil }
         let number = words.firstIndex { word in
-            word.allSatisfy { $0.isASCII && ($0.isLetter || $0.isNumber) }
+            // 全角で書かれていることもある
+            let word = word.precomposedStringWithCompatibilityMapping
+            return word.allSatisfy { $0.isASCII && ($0.isLetter || $0.isNumber) }
                 && word.count(where: \.isNumber) >= 3
         }
         self.number = number.map { words.remove(at: $0) } ?? ""
