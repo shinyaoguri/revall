@@ -1,24 +1,30 @@
 import AppKit
-import RevallDocuments
+import Combine
 import SwiftUI
 import UniformTypeIdentifiers
 
-/// 1 つのフォルダを開くウィンドウ。検索も、並べたレポートも、指摘も、ウィンドウごとに分ける
+/// 1 つのフォルダを開くタブ。検索も、並べたレポートも、指摘も、タブごとに分ける
 struct ReportWindow: View {
     static let id = "reports"
 
-    /// 新しいウィンドウで開くフォルダ
-    struct Request: Codable, Hashable {
-        /// SwiftUI は、同じ値のウィンドウを使い回す。どのウィンドウで開くかは `Desk` が決めるので、毎回変える
-        var id = UUID()
-        let folder: URL
-    }
+    /// 動かす、大きさを変える、切り離す、まとめる。まとめると、ほかのタブが隠れる
+    private static let changes = Publishers.MergeMany(
+        [
+            NSWindow.didMoveNotification, NSWindow.didResizeNotification,
+            NSWindow.didBecomeMainNotification, NSWindow.didChangeOcclusionStateNotification,
+        ].map { NotificationCenter.default.publisher(for: $0) })
 
-    let desk: Desk
-    let request: Request?
+    private let desk: Desk
+    /// 起動したときにできるウィンドウは `nil`
+    private let request: WindowState.ID?
     @Environment(\.openWindow) private var openWindow
-    @State private var state = WindowState(
-        Workspace(readStudent: StudentReader.isAvailable ? StudentReader.student(firstPage:fileName:) : nil))
+    @State private var state: WindowState
+
+    init(desk: Desk, request: WindowState.ID?) {
+        self.desk = desk
+        self.request = request
+        _state = State(initialValue: desk.state(for: request))
+    }
 
     var body: some View {
         MainView(
@@ -30,40 +36,27 @@ struct ReportWindow: View {
             isPresented: $state.isChoosing, allowedContentTypes: [.folder], allowsMultipleSelection: true
         ) { choice in
             switch choice {
-            case .success(let urls): urls.forEach(open)
+            case .success(let urls): desk.open(urls, from: state)
             case .failure(let error):
                 state.workspace.problem = "フォルダを選択できませんでした。\(error.localizedDescription)"
             }
         }
         .dropDestination(for: URL.self) { urls, _ in
             let folders = urls.filter(\.hasDirectoryPath)
-            folders.forEach(open)
+            desk.open(folders, from: state)
             return !folders.isEmpty
         }
         .background(WindowReader { desk.place(state, in: $0) })
         .onReceive(NotificationCenter.default.publisher(for: NSWindow.didBecomeMainNotification)) {
             if let window = $0.object as? NSWindow { desk.focus(window) }
         }
+        .onReceive(Self.changes) { _ in desk.saveSoon() }
         .onReceive(NotificationCenter.default.publisher(for: NSWindow.willCloseNotification)) {
             if let window = $0.object as? NSWindow { desk.close(window) }
         }
         .onAppear {
-            guard state.workspace.folder == nil else { return }
-            if let request {
-                desk.open(request.folder, in: state)
-            } else {
-                desk.foldersToReopen().forEach(open)
-            }
-        }
-    }
-
-    /// 空のウィンドウならここで、フォルダを開いていれば新しいウィンドウで開く
-    private func open(_ url: URL) {
-        if desk.show(url) { return }
-        if state.workspace.folder == nil {
-            desk.open(url, in: state)
-        } else {
-            openWindow(id: Self.id, value: Request(folder: url))
+            desk.openWindow = { openWindow(id: Self.id, value: $0) }
+            if request == nil { desk.restore(in: state) }
         }
     }
 }
