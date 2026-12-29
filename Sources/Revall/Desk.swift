@@ -11,6 +11,8 @@ final class WindowState {
     var isChoosing = false
     /// 書き出しのシートを出している
     var isExporting = false
+    /// 内容で分けるシートの範囲。`nil` なら出していない
+    var sorting: SortScope?
     @ObservationIgnored fileprivate(set) weak var window: NSWindow?
 
     init(_ workspace: Workspace, asking: Asking = Asking()) {

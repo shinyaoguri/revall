@@ -23,7 +23,7 @@ struct ReportWindow: View {
     var body: some View {
         MainView(
             workspace: state.workspace, asking: state.asking, isChoosing: $state.isChoosing,
-            isExporting: $state.isExporting,
+            isExporting: $state.isExporting, sorting: $state.sorting,
             title: desk.title(of: state.workspace)
         )
         .frame(minWidth: 900, minHeight: 500)
@@ -33,7 +33,7 @@ struct ReportWindow: View {
             switch choice {
             case .success(let urls): urls.forEach(open)
             case .failure(let error):
-                state.workspace.problem = "フォルダを選べませんでした。\(error.localizedDescription)"
+                state.workspace.problem = "フォルダを選択できませんでした。\(error.localizedDescription)"
             }
         }
         .dropDestination(for: URL.self) { urls, _ in

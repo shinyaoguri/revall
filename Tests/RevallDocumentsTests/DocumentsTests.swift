@@ -158,4 +158,31 @@ import Testing
             .write(to: folder.appending(path: ReportFolder.notebookName))
         #expect(throws: NotebookError.unreadable) { try reports.notebook() }
     }
+
+    @Test func 学生ごとのフォルダとテーマのフォルダを見分ける() throws {
+        let url = URL(filePath: "/")
+        let name = "k26001 青木　さくら_1000001_assignsubmission_file"
+        let alone = ReportFile(path: "\(name)/a.pdf", url: url)
+        #expect(alone.group == nil)
+        #expect(alone.student?.name == "青木 さくら")
+        #expect(ReportFile(path: "\(name)/b.pdf", url: url).owner == alone.owner)
+        // フォルダに分けずにダウンロードすると、ファイルの名前に付く
+        let flat = ReportFile(path: "\(name)_a.pdf", url: url)
+        #expect(flat.owner == alone.owner)
+        #expect(flat.group == nil)
+        // テーマのフォルダの中に、学生ごとのフォルダがある
+        let nested = ReportFile(path: "第1回/\(name)/a.pdf", url: url)
+        #expect(nested.group == "第1回")
+        #expect(nested.student?.number == "k26001")
+
+        let singles = (1...6).map { ReportFile(path: "学生\($0)/a.pdf", url: url) }
+        #expect(ReportFile.ungroupingSingles(singles).allSatisfy { $0.group == nil })
+        #expect(ReportFile.ungroupingSingles(singles).map(\.owner).first == "学生1")
+        // 少なければ、テーマごとに 1 つずつかもしれない
+        #expect(ReportFile.ungroupingSingles(Array(singles.prefix(3))).allSatisfy { $0.group != nil })
+        let themes = (1...6).flatMap { theme in
+            (1...3).map { ReportFile(path: "第\(theme)回/\($0).pdf", url: url) }
+        }
+        #expect(ReportFile.ungroupingSingles(themes) == themes)
+    }
 }

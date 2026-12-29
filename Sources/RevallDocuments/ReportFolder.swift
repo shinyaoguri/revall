@@ -6,11 +6,44 @@ public struct ReportFile: Hashable, Sendable {
     /// 選んだフォルダからの相対パス
     public let path: String
     public let url: URL
+    /// すぐ下のフォルダの名前。直下の PDF と、学生ごとのフォルダに入った PDF は `nil`
+    public private(set) var group: String?
+    /// フォルダの名前から分かった学生
+    public let student: Student?
+    /// 誰の提出物か。1 人が複数の PDF を出したときに、同じになる
+    public private(set) var owner: String
 
-    /// すぐ下のフォルダの名前。直下の PDF なら `nil`
-    public var group: String? {
-        let parts = path.split(separator: "/")
-        return parts.count > 1 ? String(parts[0]) : nil
+    init(path: String, url: URL) {
+        self.path = path
+        self.url = url
+        let parts = path.split(separator: "/").map(String.init)
+        let submissions = parts.lazy.enumerated().compactMap { index, part in
+            Submission(part).map { (index, $0) }
+        }
+        if let (index, submission) = submissions.first {
+            student = submission.student
+            owner = (parts[..<index] + [submission.owner]).joined(separator: "/")
+            group = parts[..<index].first
+        } else {
+            student = nil
+            owner = path
+            group = parts.dropLast().first
+        }
+    }
+
+    /// PDF が 1 つずつ入ったフォルダが並ぶときは、テーマではなく学生ごとのフォルダとみなす
+    static func ungroupingSingles(_ files: [ReportFile]) -> [ReportFile] {
+        let sizes = files.compactMap(\.group).reduce(into: [String: Int]()) { $0[$1, default: 0] += 1 }
+        let singles = sizes.values.count { $0 == 1 }
+        guard sizes.count >= 6, singles * 10 >= sizes.count * 9 else { return files }
+        return files.map { file in
+            var file = file
+            if let folder = file.group {
+                file.owner = folder
+                file.group = nil
+            }
+            return file
+        }
     }
 }
 
@@ -49,7 +82,9 @@ public struct ReportFolder: Sendable {
             let path = item.standardizedFileURL.resolvingSymlinksInPath().pathComponents.dropFirst(base)
             files.append(ReportFile(path: path.joined(separator: "/"), url: item))
         }
-        return files.sorted { $0.path.localizedStandardCompare($1.path) == .orderedAscending }
+        return ReportFile.ungroupingSingles(files).sorted {
+            $0.path.localizedStandardCompare($1.path) == .orderedAscending
+        }
     }
 
     public func notebook() throws -> Notebook {

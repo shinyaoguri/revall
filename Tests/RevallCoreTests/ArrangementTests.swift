@@ -15,7 +15,7 @@ import Testing
 
     @Test func 新しい山の名前は重ならない() {
         var piles = Arrangement()
-        #expect(piles.add("", avoiding: []) == "新しい山")
+        #expect(piles.add("", avoiding: []) == "新規グループ")
         #expect(piles.add("光", avoiding: ["光"]) == "光 2")
         #expect(piles.add("光", avoiding: ["光"]) == "光 3")
     }

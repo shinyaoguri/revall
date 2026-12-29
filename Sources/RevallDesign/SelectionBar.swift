@@ -32,10 +32,10 @@ public struct SelectionBar: View {
 
     public var body: some View {
         HStack(spacing: Space.s) {
-            Text(count.isEmpty ? "対象を選んでください" : "\(count.title)が対象")
+            Text(count.isEmpty ? "選択されていません" : "\(count.title)を選択中")
                 .foregroundStyle(count.isEmpty ? .secondary : .primary)
-            Button("山にまとめる", action: gather).disabled(count.isEmpty)
-            Button("指摘を付ける…", action: action)
+            Button("グループにまとめる", action: gather).disabled(count.isEmpty)
+            Button("コメントを追加…", action: action)
                 .buttonStyle(.borderedProminent)
                 .disabled(count.isEmpty)
         }

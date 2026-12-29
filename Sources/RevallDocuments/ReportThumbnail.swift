@@ -6,8 +6,8 @@ public struct ReportThumbnail: @unchecked Sendable {
     /// 作った後に変えない
     public let image: CGImage
 
-    /// 俯瞰で見せる一番大きい幅の 2 倍
-    static let width = 144
+    /// 初めの大きさで見せる幅の 2 倍より、少し大きい。数百人分を持つので、これ以上は細かくしない
+    static let width = 256
 
     /// 描けなければ `nil`。画像が無くても、レポートは読める
     public static func draw(_ url: URL) -> ReportThumbnail? {

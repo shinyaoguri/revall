@@ -52,7 +52,7 @@ import Testing
         try writeReports()
         try writePDF([["K26003 上田 美月"]], to: folder.appending(path: "c.pdf"))
         let workspace = await open()
-        #expect(workspace.piles.map(\.name) == ["課題1", "課題2", "まだ分けていない"])
+        #expect(workspace.piles.map(\.name) == ["課題1", "課題2", "未分類"])
 
         #expect(workspace.move(["c.pdf"], to: "課題2") == "課題2")
         let added = try #require(workspace.move(["課題1/a.pdf"], to: nil))
@@ -61,10 +61,89 @@ import Testing
         workspace.rename(added, to: " 光 ")
 
         let reopened = await open()
-        #expect(reopened.piles.map(\.id) == ["課題1", "課題2", "光"])
-        #expect(reopened.piles.map { $0.reports.count } == [0, 2, 1])
+        // 空になったフォルダの山は、俯瞰に出さず、戻す先としてだけ残す
+        #expect(reopened.piles.map(\.id) == ["課題2", "光"])
+        #expect(reopened.piles.map { $0.reports.count } == [2, 1])
+        let moved = try #require(reopened.report("課題1/a.pdf"))
+        #expect(reopened.hiddenHome(of: moved) == "課題1")
+        #expect(reopened.hiddenHome(of: try #require(reopened.report("課題2/b.pdf"))) == nil)
         reopened.removePile("光")
         #expect(reopened.piles.map { $0.reports.count } == [1, 2])
+    }
+
+    @Test func 学生ごとのフォルダは山にせず名前と番号を読む() async throws {
+        let first = "k26001 青木　さくら_1000001_assignsubmission_file"
+        let second = "k26002 石田　蓮_1000002_assignsubmission_file"
+        for path in ["\(first)/report.pdf", "\(first)/図.pdf", "\(second)/report.pdf"] {
+            try writePDF([["センサーを使う。"]], to: folder.appending(path: path))
+        }
+        // 名前はフォルダから分かるので、言語モデルには読ませない
+        let workspace = await open { _, _ in
+            Issue.record("読み取りは要らない")
+            return nil
+        }
+        #expect(workspace.isUnsorted)
+        #expect(workspace.piles.map(\.people) == [2])
+        #expect(workspace.reports.map(\.title) == ["青木 さくら", "青木 さくら", "石田 蓮"])
+        #expect(workspace.reports.last?.student?.number == "k26002")
+        #expect(workspace.ownersOfMany.count == 1)
+        workspace.query = "センサー"
+        await workspace.settle()
+        #expect(workspace.selection.title == "2人・3か所")
+
+        workspace.move(["\(second)/report.pdf"], to: nil, naming: "光")
+        #expect(workspace.piles.map(\.name) == ["光", "未分類"])
+        #expect(!workspace.isUnsorted)
+    }
+
+    /// 距離と植物の 2 つのテーマが、1 つのフォルダに混ざっている
+    private func writeMixedReports() throws {
+        for index in 0..<10 {
+            let lines =
+                index.isMultiple(of: 2)
+                ? ["超音波センサーで距離を測り、モーターを回す。", "超音波の反射が弱いと、距離の値が乱れた。"]
+                : ["鉢の土の水分を調べ、ポンプで水やりをする。", "土の水分が減ると、植物の葉がしおれた。"]
+            try writePDF([["K2600\(index)"] + lines], to: folder.appending(path: "課題/\(index).pdf"))
+        }
+        try writePDF([["祭りの歴史を図書館で調べた。"]], to: folder.appending(path: "課題/x.pdf"))
+    }
+
+    @Test func 内容で分けた案を山にして取り消せる() async throws {
+        try writeMixedReports()
+        let workspace = await open()
+        let undo = UndoManager()
+        workspace.undoManager = undo
+        let grouping = try #require(await workspace.grouping())
+        let option = grouping.options[grouping.recommended]
+        #expect(option.piles.map(\.reports.count) == [5, 5])
+        #expect(option.rest == ["課題/x.pdf"])
+
+        workspace.adopt(option)
+        let names = workspace.piles.map(\.name)
+        #expect(names == option.piles.map(\.name) + ["未分類"])
+        #expect(await open().piles.map(\.name) == names)
+
+        undo.undo()
+        #expect(workspace.piles.map(\.name) == ["課題"])
+        undo.redo()
+        #expect(workspace.piles.map(\.name) == names)
+
+        // 分け直しても、前の案の山は残らない
+        workspace.adopt(option)
+        #expect(workspace.piles.map(\.name) == names)
+    }
+
+    @Test func 選んだ山だけを内容で分ける() async throws {
+        try writeMixedReports()
+        try writeReports()
+        let workspace = await open()
+        #expect(await workspace.grouping(in: "課題1") == nil)
+        let grouping = try #require(await workspace.grouping(in: "課題"))
+        let option = grouping.options[grouping.recommended]
+        workspace.adopt(option, in: "課題")
+        // どの山とも似ていない人は、元の山に残る
+        #expect(workspace.piles.map(\.id) == ["課題", "課題1", "課題2"] + option.piles.map(\.name))
+        #expect(workspace.piles.first?.reports.map(\.id) == ["課題/x.pdf"])
     }
 
     @Test func 対象の人を探した言葉の山にまとめる() async throws {

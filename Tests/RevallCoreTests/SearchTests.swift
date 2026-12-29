@@ -124,4 +124,21 @@ import Testing
         #expect(Student(name: "山田 太郎", number: "K26001", foundIn: source)?.name == "")
         #expect(Student(name: "山田 太郎", number: "", foundIn: source) == nil)
     }
+
+    @Test(arguments: [
+        ("k26001 青木　さくら_1000001_assignsubmission_file", "k26001", "青木 さくら"),
+        ("青木 さくら k26001_1000001_assignsubmission_file_report.pdf", "k26001", "青木 さくら"),
+        ("青木 さくら_1000001_assignsubmission_onlinetext", "", "青木 さくら"),
+        ("k26004 か\u{3099}くと_1000004_assignsubmission_file", "k26004", "がくと"),
+    ])
+    func 提出物のフォルダの名前から学生を読む(folder: String, number: String, name: String) {
+        let student = Submission(folder)?.student
+        #expect(student?.number == number)
+        #expect(student?.name == name)
+    }
+
+    @Test(arguments: ["第1回 距離の測定", "k26001 青木　さくら", "課題_2026"])
+    func ほかの名前は提出物とみなさない(folder: String) {
+        #expect(Submission(folder) == nil)
+    }
 }
