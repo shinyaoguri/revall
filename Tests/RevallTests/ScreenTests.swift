@@ -63,6 +63,32 @@ import Testing
         window.close()
     }
 
+    @Test func 内容で分けた案を描ける() async throws {
+        for index in 1...8 {
+            let line = index.isMultiple(of: 2) ? "超音波で距離を測る。" : "植物の土に水をやる。"
+            try writePDF([[line]], to: folder.appending(path: "\(index).pdf"))
+        }
+        let workspace = Workspace(
+            readStudent: nil, cache: StudentCache(file: folder.appending(path: "cache/students.json")))
+        workspace.open(folder)
+        await workspace.settle()
+
+        _ = NSApplication.shared
+        let screen = NSHostingView(rootView: SortSheet(workspace: workspace, scope: SortScope(pile: nil)))
+        let window = NSWindow(
+            contentRect: CGRect(x: 0, y: 0, width: 480, height: 520), styleMask: [.titled],
+            backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.contentView = screen
+        screen.layoutSubtreeIfNeeded()
+        let waiting = screen.fittingSize.height
+        try await Task.sleep(for: .milliseconds(800))
+        screen.layoutSubtreeIfNeeded()
+        // 案の一覧が出ると、待っているときより高くなる
+        #expect(screen.fittingSize.height > waiting + 100)
+        window.close()
+    }
+
     private func papers(in view: NSView) -> [PaperView] {
         view.subviews.flatMap { ($0 as? PaperView).map { [$0] } ?? papers(in: $0) }
     }
