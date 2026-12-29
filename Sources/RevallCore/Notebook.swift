@@ -78,8 +78,8 @@ public struct Notebook: Codable, Equatable, Sendable {
     private var issued: [String: [String: Int]] = [:]
     /// 前回のレポートのフォルダ。このフォルダからの相対パス
     public private(set) var previous: String?
-    /// 前回の指摘が直ったかを、人が決めた結果。決めていないものは持たない
-    private var reviews: [String: ReviewState] = [:]
+    /// 前回のフォルダごとに、指摘が直ったかを人が決めた結果。決めていないものは持たない
+    private var reviews: [String: [String: ReviewState]] = [:]
 
     public init() {}
 
@@ -92,7 +92,7 @@ public struct Notebook: Codable, Equatable, Sendable {
         piles = try values.decodeIfPresent(Arrangement.self, forKey: .piles) ?? Arrangement()
         issued = try values.decodeIfPresent([String: [String: Int]].self, forKey: .issued) ?? [:]
         previous = try values.decodeIfPresent(String.self, forKey: .previous)
-        reviews = try values.decodeIfPresent([String: ReviewState].self, forKey: .reviews) ?? [:]
+        reviews = try values.decodeIfPresent([String: [String: ReviewState]].self, forKey: .reviews) ?? [:]
     }
 
     private func numbering(for report: String) -> [(finding: Finding.ID, item: ReturnItem)] {
@@ -124,21 +124,19 @@ public struct Notebook: Codable, Equatable, Sendable {
         }
     }
 
-    /// 比べる相手を決める。替えると、前の相手について決めた結果は消える
-    public mutating func link(previous path: String?) {
-        guard path != previous else { return }
-        previous = path
-        reviews = [:]
-    }
+    /// 比べる相手を決める。やめたり替えたりしても、決めた結果は残り、選び直せば戻る
+    public mutating func link(previous path: String?) { previous = path }
+
+    private var decided: [String: ReviewState] { reviews[previous ?? ""] ?? [:] }
 
     /// 人が決めた結果。決めていなければ、アプリの見分けた結果
-    public func state(of item: ReviewItem) -> ReviewState { reviews[item.id] ?? item.state }
-    public func isDecided(_ item: ReviewItem) -> Bool { reviews[item.id] != nil }
+    public func state(of item: ReviewItem) -> ReviewState { decided[item.id] ?? item.state }
+    public func isDecided(_ item: ReviewItem) -> Bool { decided[item.id] != nil }
 
     /// - Parameter state: `nil` なら、アプリの見分けた結果に戻す
     public mutating func decide(_ state: ReviewState?, for items: [ReviewItem]) {
         for item in items {
-            reviews[item.id] = state
+            reviews[previous ?? "", default: [:]][item.id] = state
             // 直ったことにしたものは、引き継いでいれば外す
             if self.state(of: item) != .remaining { drop(item) }
         }

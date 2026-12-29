@@ -276,6 +276,10 @@ import Testing
         reopened.stopComparing()
         #expect(reopened.previous == nil)
         #expect(reopened.comparison == nil)
+        // 選び直せば、決めた結果も戻る
+        reopened.compare(with: first)
+        await reopened.settle()
+        #expect(reopened.comparison?.items.map(reopened.state(of:)) == [.fixed, .fixed, .remaining])
         // 前回のフォルダは変えない
         #expect(try ReportFolder(first).notebook() == old.notebook)
     }

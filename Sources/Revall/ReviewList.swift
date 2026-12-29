@@ -68,6 +68,7 @@ struct ReviewList: View {
                 Section("修正版が見つからない学生（\(comparison.missing.count)人）") {
                     ForEach(comparison.missing, id: \.self) { id in
                         Text(workspace.previous?.report(id)?.title ?? id).foregroundStyle(.secondary)
+                            .selectionDisabled()
                     }
                 }
             }
