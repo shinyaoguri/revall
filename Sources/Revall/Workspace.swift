@@ -55,6 +55,8 @@ final class Workspace {
     private(set) var aligned: String?
     /// ポインタを重ねているレポート
     var peeked: Report.ID?
+    /// 山の変更を取り消すために使う、画面の取り消し
+    @ObservationIgnored weak var undoManager: UndoManager?
     @ObservationIgnored private var headings: [String: [Heading]] = [:]
     @ObservationIgnored private var nextSlot = 0
 
@@ -94,6 +96,7 @@ final class Workspace {
             problem = "フォルダを開けませんでした。\(error.localizedDescription)"
             return
         }
+        undoManager?.removeAllActions(withTarget: self)
         self.folder = folder
         reports = []
         unread = []
@@ -190,23 +193,29 @@ final class Workspace {
 
     // MARK: - 山
 
-    /// フォルダの山、手で作った山、どこにも入っていない山の順
+    /// フォルダの山、手で作った山、どこにも入っていない山の順。フォルダの山は、空になると出さない
     var piles: [Pile] {
         let arrangement = notebook.piles
         let members = Dictionary(grouping: reports) { arrangement.pile(of: $0.id, folder: $0.file.group) }
-        var names: [String] = []
-        for folder in reports.compactMap(\.file.group) where !names.contains(folder) { names.append(folder) }
+        var names = folders
         names += arrangement.added.filter { !names.contains($0) }
         // フォルダの名前が変わると、動かした先の山だけが残ることがある
         names += members.keys.filter { !names.contains($0) && $0 != Arrangement.unsorted }.sorted()
-        if members[Arrangement.unsorted] != nil { names.append(Arrangement.unsorted) }
+        names.append(Arrangement.unsorted)
         return names.map {
             Pile(id: $0, reports: members[$0] ?? [], isAdded: arrangement.added.contains($0))
         }
+        .filter { $0.isAdded || !$0.reports.isEmpty }
+    }
+
+    private var folders: [String] {
+        var names: [String] = []
+        for folder in reports.compactMap(\.file.group) where !names.contains(folder) { names.append(folder) }
+        return names
     }
 
     /// 新しい山を作るときに使えない名前
-    private var pileNames: [String] { piles.map(\.id) }
+    private var pileNames: [String] { folders + piles.map(\.id) }
 
     /// レポートを山へ動かす
     /// - Parameter pile: `nil` なら新しい山を作る
@@ -215,10 +224,70 @@ final class Workspace {
     func move(_ ids: [Report.ID], to pile: Pile.ID?, naming name: String = "") -> Pile.ID? {
         let targets = ids.compactMap(report)
         guard !targets.isEmpty else { return nil }
+        var arrangement = notebook.piles
+        let pile = pile ?? arrangement.add(name, avoiding: pileNames)
+        for report in targets { arrangement.move(report.id, folder: report.file.group, to: pile) }
+        return arrange(arrangement) ? pile : nil
+    }
+
+    /// 元の山が空になって俯瞰に無いとき、戻せるようにその山を返す
+    func hiddenHome(of report: Report) -> Pile.ID? {
+        let home = report.file.group ?? Arrangement.unsorted
+        return piles.contains { $0.id == home } ? nil : home
+    }
+
+    /// 内容の近さで山に分ける案を作る
+    /// - Parameter pile: 分ける山。`nil` なら全員
+    /// - Returns: 分けられなければ `nil`
+    func grouping(in pile: Pile.ID? = nil) async -> Grouping? {
+        let targets = members(of: pile).map { SearchTarget(report: $0.id, pages: $0.text.pages) }
+        let work = Task.detached { try Grouping.make(targets) }
+        return await withTaskCancellationHandler {
+            try? await work.value
+        } onCancel: {
+            work.cancel()
+        }
+    }
+
+    /// 案のとおりに山を作る。どの山とも似ていないレポートは、全員を分けたなら「まだ分けていない」に、
+    /// 1 つの山を分けたならその山に残す
+    func adopt(_ option: Grouping.Option, in pile: Pile.ID? = nil) {
+        var arrangement = notebook.piles
+        func inUse() -> Set<String> {
+            Set(reports.map { arrangement.pile(of: $0.id, folder: $0.file.group) })
+        }
+        for report in members(of: pile) {
+            arrangement.move(report.id, folder: report.file.group, to: pile ?? Arrangement.unsorted)
+        }
+        // 分け直して空になった前の山は、残さない
+        let remaining = inUse()
+        for name in arrangement.added where !remaining.contains(name) { arrangement.remove(name) }
+        for proposed in option.piles {
+            let name = arrangement.add(proposed.name, avoiding: folders + Array(remaining))
+            for report in proposed.reports.compactMap({ self.report($0) }) {
+                arrangement.move(report.id, folder: report.file.group, to: name)
+            }
+        }
+        if let pile, arrangement.added.contains(pile), !inUse().contains(pile) { arrangement.remove(pile) }
+        arrange(arrangement)
+    }
+
+    private func members(of pile: Pile.ID?) -> [Report] {
+        guard let pile else { return reports }
+        return piles.first { $0.id == pile }?.reports ?? []
+    }
+
+    /// 山の分け方を変えて保存する。「取り消す」で元に戻せる
+    @discardableResult
+    private func arrange(_ piles: Arrangement) -> Bool {
+        let before = notebook.piles
+        guard piles != before else { return true }
         var changed = notebook
-        let pile = pile ?? changed.piles.add(name, avoiding: pileNames)
-        for report in targets { changed.piles.move(report.id, folder: report.file.group, to: pile) }
-        return save(changed) ? pile : nil
+        changed.piles = piles
+        guard save(changed) else { return false }
+        undoManager?.registerUndo(withTarget: self) { $0.arrange(before) }
+        undoManager?.setActionName("山の変更")
+        return true
     }
 
     /// 指摘を付ける対象の人を、探した言葉を名前にした山へまとめる
@@ -232,18 +301,18 @@ final class Workspace {
     func rename(_ pile: Pile.ID, to name: String) {
         let name = name.trimmingCharacters(in: .whitespacesAndNewlines)
         guard name != pile else { return }
-        var changed = notebook
-        guard changed.piles.rename(pile, to: name, avoiding: pileNames) else {
+        var arrangement = notebook.piles
+        guard arrangement.rename(pile, to: name, avoiding: pileNames) else {
             problem = name.isEmpty ? "山の名前を入れてください。" : "「\(name)」という山が、すでにあります。"
             return
         }
-        _ = save(changed)
+        arrange(arrangement)
     }
 
     func removePile(_ pile: Pile.ID) {
-        var changed = notebook
-        changed.piles.remove(pile)
-        _ = save(changed)
+        var arrangement = notebook.piles
+        arrangement.remove(pile)
+        arrange(arrangement)
     }
 
     // MARK: - 並べて読む

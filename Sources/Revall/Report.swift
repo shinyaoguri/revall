@@ -30,7 +30,9 @@ struct Pile: Identifiable {
     /// 手で作った山。名前を変えたり、なくしたりできる
     let isAdded: Bool
 
-    var name: String { id == Arrangement.unsorted ? "まだ分けていない" : id }
+    var name: String { Self.name(of: id) }
+
+    static func name(of id: ID) -> String { id == Arrangement.unsorted ? "まだ分けていない" : id }
 }
 
 /// 1 つのレポートの中の一致

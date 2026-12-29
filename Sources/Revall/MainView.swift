@@ -14,6 +14,8 @@ struct MainView: View {
     @Bindable var workspace: Workspace
     @Binding var isChoosing: Bool
     @Binding var isExporting: Bool
+    @Binding var sorting: SortScope?
+    @Environment(\.undoManager) private var undoManager
     @AppStorage("lastFolder") private var lastFolder = ""
     @State private var face = Face.map
     @State private var isShowingFindings = false
@@ -36,6 +38,8 @@ struct MainView: View {
         }
         .searchable(text: $workspace.query, placement: .toolbar, prompt: "全員のレポートを検索")
         .sheet(isPresented: $isExporting) { ExportSheet(workspace: workspace) }
+        .sheet(item: $sorting) { SortSheet(workspace: workspace, scope: $0) }
+        .onChange(of: undoManager, initial: true) { workspace.undoManager = undoManager }
         .fileImporter(isPresented: $isChoosing, allowedContentTypes: [.folder]) { choice in
             switch choice {
             case .success(let url): open(url)
@@ -107,7 +111,7 @@ struct MainView: View {
             VStack(spacing: 0) {
                 notices
                 switch face {
-                case .map: MapView(workspace: workspace)
+                case .map: MapView(workspace: workspace) { sorting = SortScope(pile: $0) }
                 case .list: MatchList(workspace: workspace)
                 }
             }
@@ -161,6 +165,11 @@ struct MainView: View {
             }
             .pickerStyle(.segmented)
             .disabled(workspace.reports.isEmpty)
+        }
+        ToolbarItem {
+            Button("内容で分ける", systemImage: "rectangle.3.group") { sorting = SortScope(pile: nil) }
+                .help("全員のレポートを、使っている言葉の近さで山に分ける")
+                .disabled(workspace.reports.isEmpty)
         }
         ToolbarItem {
             Menu("対象", systemImage: "checklist") {

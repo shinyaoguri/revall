@@ -7,7 +7,7 @@ import Foundation
 /// - 全角と半角、大文字と小文字を区別しない
 public struct SearchableText: Sendable {
     public let string: String
-    private let folded: [UInt32]
+    let folded: [UInt32]
     /// `folded` のそれぞれが、元の文字の何番目 (UTF-16) から何番目までにあたるか
     private let starts: [Int]
     private let ends: [Int]
@@ -71,6 +71,13 @@ public struct SearchableText: Sendable {
             }
         }
         return found
+    }
+
+    /// `folded` の範囲にあたる、元の文字。改行を除き、全角と半角をそろえる
+    func written(at range: Range<Int>) -> String {
+        let start = String.Index(utf16Offset: starts[range.lowerBound], in: string)
+        let end = String.Index(utf16Offset: ends[range.upperBound - 1], in: string)
+        return string[start..<end].filter { !$0.isWhitespace }.precomposedStringWithCompatibilityMapping
     }
 
     private static func fold(_ character: Character) -> [UInt32] {

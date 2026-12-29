@@ -8,6 +8,7 @@ struct RevallApp: App {
     @Environment(\.openWindow) private var openWindow
     @State private var isChoosing = false
     @State private var isExporting = false
+    @State private var sorting: SortScope?
     @State private var workspace: Workspace
 
     init() {
@@ -18,8 +19,10 @@ struct RevallApp: App {
 
     var body: some Scene {
         Window("revall", id: "main") {
-            MainView(workspace: workspace, isChoosing: $isChoosing, isExporting: $isExporting)
-                .frame(minWidth: 900, minHeight: 500)
+            MainView(
+                workspace: workspace, isChoosing: $isChoosing, isExporting: $isExporting, sorting: $sorting
+            )
+            .frame(minWidth: 900, minHeight: 500)
         }
         .defaultSize(width: 1200, height: 720)
         .commands {
@@ -37,6 +40,9 @@ struct RevallApp: App {
                 .disabled(workspace.folder == nil)
             }
             CommandMenu("レポート") {
+                Button("内容で分ける…") { sorting = SortScope(pile: nil) }
+                    .disabled(workspace.reports.isEmpty)
+                Divider()
                 Button("次の人") { step(by: 1) }.keyboardShortcut("]")
                 Button("前の人") { step(by: -1) }.keyboardShortcut("[")
                 Divider()

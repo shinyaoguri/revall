@@ -6,6 +6,8 @@ import SwiftUI
 /// 俯瞰。全員のレポートを、山に分けて 1 画面に並べる
 struct MapView: View {
     let workspace: Workspace
+    /// 1 つの山を、内容で分ける画面を開く
+    let sort: (Pile.ID) -> Void
     @State private var renaming: Pile.ID?
     @State private var newName = ""
 
@@ -61,7 +63,8 @@ struct MapView: View {
                 rename: {
                     newName = piles[index].id
                     renaming = piles[index].id
-                })
+                },
+                sort: { sort(piles[index].id) })
         } else if index == piles.count {
             NewPileView(workspace: workspace)
         } else {
@@ -78,6 +81,7 @@ private struct PileView: View {
     let statuses: [Report.ID: ReportThumb.Status]
     let layout: MapLayout
     let rename: () -> Void
+    let sort: () -> Void
     @State private var isTargeted = false
 
     private var hits: Int { pile.reports.count { statuses[$0.id, default: .init()].hits > 0 } }
@@ -105,7 +109,10 @@ private struct PileView: View {
             isTargeted = $0
         }
         .contextMenu {
+            Button("この山を内容で分ける…", action: sort)
+                .disabled(pile.reports.count < Grouping.minimumReports)
             if pile.isAdded {
+                Divider()
                 Button("名前を変える…", action: rename)
                 Button("山をなくす") { workspace.removePile(pile.id) }
             }
@@ -155,6 +162,9 @@ private struct PileView: View {
         Menu("山へ動かす") {
             ForEach(others.filter { $0.id != pile.id }) { other in
                 Button(other.name) { workspace.move([report.id], to: other.id) }
+            }
+            if let home = workspace.hiddenHome(of: report) {
+                Button(Pile.name(of: home)) { workspace.move([report.id], to: home) }
             }
             Button("新しい山") { workspace.move([report.id], to: nil) }
         }
