@@ -17,7 +17,13 @@ struct BottomBar: View {
             if let finding = workspace.shownFinding {
                 Text("コメント「\(finding.text)」を表示中").lineLimit(1).help(finding.text)
                 Button("表示を終了") { workspace.shownFindingID = nil }.fixedSize()
-            } else if workspace.isSearching, !workspace.result.matches.isEmpty {
+            } else if let reports = workspace.filtered?.passing.count, !workspace.isSearching,
+                workspace.selection.isEmpty
+            {
+                // 文字数や見出しだけの条件では、コメントを追加する箇所が無い
+                Text("\(reports)件のレポートが条件に一致").fixedSize()
+                Button("グループにまとめる") { workspace.gather() }.fixedSize().disabled(reports == 0)
+            } else if workspace.canChoose {
                 SelectionBar(count: workspace.selection) {
                     workspace.gather()
                 } action: {

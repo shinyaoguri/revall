@@ -6,8 +6,16 @@ import RevallDocuments
 struct Report: Identifiable, Sendable {
     let file: ReportFile
     let text: ReportText
+    let outline: ReportOutline
     let thumbnail: ReportThumbnail?
     var student: Student?
+
+    init(file: ReportFile, text: ReportText, thumbnail: ReportThumbnail?) {
+        self.file = file
+        self.text = text
+        self.thumbnail = thumbnail
+        outline = ReportOutline(SearchTarget(report: file.path, pages: text.pages))
+    }
 
     var id: String { file.path }
     var fileName: String { file.url.lastPathComponent }

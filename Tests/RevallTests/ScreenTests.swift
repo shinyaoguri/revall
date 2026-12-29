@@ -45,8 +45,9 @@ import Testing
         _ = NSApplication.shared
         let screen = NSHostingView(
             rootView: MainView(
-                workspace: workspace, isChoosing: .constant(false), isExporting: .constant(false),
-                sorting: .constant(nil), isChoosingPrevious: .constant(false)))
+                workspace: workspace, asking: Asking(), isChoosing: .constant(false),
+                isExporting: .constant(false), sorting: .constant(nil),
+                isChoosingPrevious: .constant(false)))
         let window = NSWindow(
             contentRect: CGRect(x: 0, y: 0, width: 1200, height: 720), styleMask: [.titled],
             backing: .buffered, defer: false)

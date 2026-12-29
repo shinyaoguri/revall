@@ -28,8 +28,9 @@ struct ReportWindow: View {
 
     var body: some View {
         MainView(
-            workspace: state.workspace, isChoosing: $state.isChoosing, isExporting: $state.isExporting,
-            sorting: $state.sorting, isChoosingPrevious: $state.isChoosingPrevious,
+            workspace: state.workspace, asking: state.asking, isChoosing: $state.isChoosing,
+            isExporting: $state.isExporting, sorting: $state.sorting,
+            isChoosingPrevious: $state.isChoosingPrevious,
             title: desk.title(of: state.workspace)
         )
         .frame(minWidth: 900, minHeight: 500)

@@ -93,8 +93,9 @@ import Testing
         for (workspace, window) in [first, second] {
             window.contentView = NSHostingView(
                 rootView: MainView(
-                    workspace: workspace, isChoosing: .constant(false), isExporting: .constant(false),
-                    sorting: .constant(nil), isChoosingPrevious: .constant(false)))
+                    workspace: workspace, asking: Asking(), isChoosing: .constant(false),
+                    isExporting: .constant(false), sorting: .constant(nil),
+                    isChoosingPrevious: .constant(false)))
             window.contentView?.layoutSubtreeIfNeeded()
         }
         try await Task.sleep(for: .milliseconds(200))

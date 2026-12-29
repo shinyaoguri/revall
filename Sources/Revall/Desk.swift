@@ -7,6 +7,7 @@ import RevallDocuments
 final class WindowState: Identifiable {
     let id = UUID()
     let workspace: Workspace
+    let asking: Asking
     /// フォルダを選んでいる
     var isChoosing = false
     /// 書き出しのシートを出している
@@ -21,7 +22,10 @@ final class WindowState: Identifiable {
     /// ウィンドウができたら戻す、位置と大きさ
     @ObservationIgnored fileprivate var frame: String?
 
-    init(_ workspace: Workspace) { self.workspace = workspace }
+    init(_ workspace: Workspace, asking: Asking = Asking()) {
+        self.workspace = workspace
+        self.asking = asking
+    }
 }
 
 /// 開いているタブの一覧。1 つのフォルダは、1 つのタブだけで開く
@@ -143,7 +147,14 @@ final class Desk {
     }
 
     /// 前面のウィンドウかタブが替わった
-    func focus(_ window: NSWindow) { front = windows.first { $0.window === window } }
+    func focus(_ window: NSWindow) {
+        front = windows.first { $0.window === window }
+        // 隠れたタブで、気付かないまま聞き取りを続けない
+        let tabs = window.tabGroup?.windows ?? []
+        for state in windows where state !== front && tabs.contains(where: { $0 === state.window }) {
+            state.asking.interrupt("別のタブに切り替えたため、音声入力を停止しました。")
+        }
+    }
 
     /// 閉じたタブの分を片付ける
     func close(_ window: NSWindow) {
@@ -151,6 +162,7 @@ final class Desk {
         guard !isQuitting, let index = windows.firstIndex(where: { $0.window === window }) else { return }
         let state = windows.remove(at: index)
         if front === state { front = nil }
+        state.asking.cancel()
         state.workspace.close()
         saveSoon()
     }

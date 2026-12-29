@@ -14,6 +14,7 @@ struct MainView: View {
     }
 
     @Bindable var workspace: Workspace
+    let asking: Asking
     @Binding var isChoosing: Bool
     @Binding var isExporting: Bool
     @Binding var sorting: SortScope?
@@ -22,6 +23,7 @@ struct MainView: View {
     @Environment(\.undoManager) private var undoManager
     @State private var face = Face.map
     @State private var isShowingFindings = false
+    @State private var isAsking = false
 
     var body: some View {
         NavigationStack {
@@ -37,6 +39,11 @@ struct MainView: View {
                         Divider()
                         ReadingView(workspace: workspace).frame(maxWidth: .infinity)
                     }
+                }
+            }
+            .safeAreaBar(edge: .top) {
+                if showsFilter, !workspace.reports.isEmpty {
+                    FilterBar(workspace: workspace, asking: asking, close: stopAsking)
                 }
             }
             .fileImporter(isPresented: $isChoosingPrevious, allowedContentTypes: [.folder]) { choice in
@@ -61,6 +68,9 @@ struct MainView: View {
             .onChange(of: workspace.previous == nil) { _, isAlone in
                 if isAlone, face == .review { face = .map }
             }
+            .onChange(of: face) {
+                if face == .review { asking.interrupt("「修正の確認」に切り替えたため、音声入力を停止しました。") }
+            }
             .navigationTitle(title)
             .navigationSubtitle(subtitle)
             .toolbar { toolbar }
@@ -83,6 +93,17 @@ struct MainView: View {
         } set: { isShown in
             if !isShown { workspace.problem = nil }
         }
+    }
+
+    /// 修正の確認は、条件で絞り込まない
+    private var showsFilter: Bool { isAsking && face != .review }
+
+    /// 見えない条件で絞り込まれたままにしない
+    private func stopAsking() {
+        isAsking = false
+        asking.cancel()
+        asking.phrase = ""
+        workspace.filter = ReportFilter()
     }
 
     private var welcome: some View {
@@ -132,6 +153,10 @@ struct MainView: View {
         guard workspace.folder != nil, workspace.reading == nil else { return "" }
         guard workspace.isShowingMatches else {
             return countTitle
+        }
+        if workspace.shownFinding == nil, !workspace.isSearching {
+            guard face != .review else { return countTitle }
+            return workspace.filtered.map { "\($0.passing.count)件のレポートが条件に一致" } ?? ""
         }
         let found = workspace.result.matches
         let count = SelectionCount(
@@ -205,8 +230,15 @@ struct MainView: View {
                 Button("すべての選択を解除") { workspace.checked = [] }
             }
             .help("コメントを追加する検索結果を選択")
-            .disabled(
-                !workspace.isSearching || workspace.shownFinding != nil || workspace.result.matches.isEmpty)
+            .disabled(!workspace.canChoose)
+        }
+        ToolbarItem {
+            Button("フィルタ", systemImage: "line.3.horizontal.decrease") {
+                if isAsking { stopAsking() } else { isAsking = true }
+            }
+            .help("条件を指定してレポートを絞り込む")
+            .keyboardShortcut("f", modifiers: [.command, .shift])
+            .disabled(workspace.reports.isEmpty || face == .review)
         }
         ToolbarItem {
             Button("コメント", systemImage: "pencil.line") { isShowingFindings.toggle() }
