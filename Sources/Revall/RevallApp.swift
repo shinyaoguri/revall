@@ -1,54 +1,49 @@
 import AppKit
-import RevallDocuments
 import SwiftUI
 
 @main
 struct RevallApp: App {
     @NSApplicationDelegateAdaptor private var delegate: AppDelegate
     @Environment(\.openWindow) private var openWindow
-    @State private var isChoosing = false
-    @State private var isExporting = false
-    @State private var sorting: SortScope?
-    @State private var workspace: Workspace
 
-    init() {
-        var readStudent: Workspace.ReadStudent?
-        if StudentReader.isAvailable { readStudent = StudentReader.student(firstPage:fileName:) }
-        _workspace = State(initialValue: Workspace(readStudent: readStudent))
-    }
+    /// メニューが効く、前面のウィンドウ
+    private var front: WindowState? { delegate.desk.front }
+    private var workspace: Workspace? { front?.workspace }
 
     var body: some Scene {
-        Window("revall", id: "main") {
-            MainView(
-                workspace: workspace, isChoosing: $isChoosing, isExporting: $isExporting, sorting: $sorting
-            )
-            .frame(minWidth: 900, minHeight: 500)
+        WindowGroup("revall", id: ReportWindow.id, for: ReportWindow.Request.self) { $request in
+            ReportWindow(desk: delegate.desk, request: request)
         }
         .defaultSize(width: 1200, height: 720)
+        // 開いていたフォルダは `Desk` が覚える。Mac の設定によって、二重に開いたり開かなかったりしない
+        .restorationBehavior(.disabled)
         .commands {
             CommandGroup(replacing: .newItem) {
-                Button("フォルダを開く…") { isChoosing = true }.keyboardShortcut("o")
-                Button("赤ペン入りPDFを書き出す…") { isExporting = true }
+                Button("フォルダを開く…") {
+                    if let front { front.isChoosing = true } else { openWindow(id: ReportWindow.id) }
+                }
+                .keyboardShortcut("o")
+                Button("赤ペン入りPDFを書き出す…") { front?.isExporting = true }
                     .keyboardShortcut("e", modifiers: [.command, .shift])
-                    .disabled(workspace.reports.isEmpty)
+                    .disabled(workspace?.reports.isEmpty ?? true)
             }
             CommandGroup(before: .toolbar) {
                 Button("フォルダを読み直す") {
-                    if let folder = workspace.folder { workspace.open(folder.url) }
+                    if let workspace, let folder = workspace.folder { workspace.open(folder.url) }
                 }
                 .keyboardShortcut("r")
-                .disabled(workspace.folder == nil)
+                .disabled(workspace?.folder == nil)
             }
             CommandMenu("レポート") {
-                Button("内容で分ける…") { sorting = SortScope(pile: nil) }
-                    .disabled(workspace.reports.isEmpty)
+                Button("内容で分ける…") { front?.sorting = SortScope(pile: nil) }
+                    .disabled(workspace?.reports.isEmpty ?? true)
                 Divider()
                 Button("次の人") { step(by: 1) }.keyboardShortcut("]")
                 Button("前の人") { step(by: -1) }.keyboardShortcut("[")
                 Divider()
-                Button("全体に戻る") { workspace.closeAll() }
+                Button("全体に戻る") { workspace?.closeAll() }
                     .keyboardShortcut("0")
-                    .disabled(workspace.opened.isEmpty)
+                    .disabled(workspace?.opened.isEmpty ?? true)
             }
             CommandGroup(after: .help) {
                 Button("部品の見本") { openWindow(id: "catalog") }
@@ -62,15 +57,23 @@ struct RevallApp: App {
 
     /// 並べているときは、最後に加えた右端を替える
     private func step(by direction: Int) {
-        if let slot = workspace.opened.last { workspace.step(slot.id, by: direction) }
+        if let workspace, let slot = workspace.opened.last { workspace.step(slot.id, by: direction) }
     }
 }
 
+@MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate {
+    private(set) lazy var desk = Desk()
+
     func applicationDidFinishLaunching(_ notification: Notification) {
         // `swift run` で直接起動したときも、普通のアプリとして前面に出す
         NSApp.setActivationPolicy(.regular)
         NSApp.activate()
+    }
+
+    func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        desk.quit()
+        return .terminateNow
     }
 
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { true }
