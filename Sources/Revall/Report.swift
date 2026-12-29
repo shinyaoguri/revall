@@ -34,7 +34,7 @@ struct Pile: Identifiable {
     var people: Int { Set(reports.map(\.file.owner)).count }
     var name: String { Self.name(of: id) }
 
-    static func name(of id: ID) -> String { id == Arrangement.unsorted ? "まだ分けていない" : id }
+    static func name(of id: ID) -> String { id == Arrangement.unsorted ? "未分類" : id }
 }
 
 /// 1 つのレポートの中の一致

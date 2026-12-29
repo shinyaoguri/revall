@@ -13,10 +13,10 @@ struct FindingList: View {
                 HStack(alignment: .firstTextBaseline, spacing: Space.s) {
                     Text(finding.text).lineLimit(2).frame(maxWidth: .infinity, alignment: .leading)
                     Text("\(finding.targets.count)か所").font(.subheadline).foregroundStyle(.secondary)
-                    Button("指摘を取り消す", systemImage: "trash") { removing = finding }
+                    Button("コメントを削除", systemImage: "trash") { removing = finding }
                         .labelStyle(.iconOnly)
                         .buttonStyle(.borderless)
-                        .help("この指摘を、付けたすべての箇所から外す")
+                        .help("コメントをすべての箇所から削除")
                 }
                 .help(finding.text)
                 .tag(finding.id)
@@ -25,16 +25,16 @@ struct FindingList: View {
         .overlay {
             if workspace.notebook.findings.isEmpty {
                 ContentUnavailableView(
-                    "付けた指摘はありません", systemImage: "pencil.line", description: Text("検索した箇所にまとめて付けられます"))
+                    "コメントはありません", systemImage: "pencil.line", description: Text("検索結果にまとめて追加できます。"))
             }
         }
         .frame(width: 360, height: 300)
         .confirmationDialog(
-            "この指摘を取り消しますか？", isPresented: isRemoving, presenting: removing
+            "このコメントを削除しますか？", isPresented: isRemoving, presenting: removing
         ) { finding in
-            Button("取り消す", role: .destructive) { workspace.remove(finding.id) }
+            Button("削除", role: .destructive) { workspace.remove(finding.id) }
         } message: { finding in
-            Text("「\(finding.text)」を、付けた\(finding.targets.count)か所すべてから外します。")
+            Text("「\(finding.text)」を、\(finding.targets.count)か所すべてから削除します。")
         }
     }
 

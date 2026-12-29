@@ -73,7 +73,7 @@ import Testing
         first.workspace.move(["a.pdf"], to: nil, naming: "光")
         second.workspace.move(["a.pdf"], to: nil, naming: "音")
         undo.undo()
-        #expect(first.workspace.piles.map(\.name) == ["まだ分けていない"])
+        #expect(first.workspace.piles.map(\.name) == ["未分類"])
         #expect(second.workspace.piles.map(\.name) == ["音"])
         // 片方で戻しきっても、もう片方の変更には及ばない
         #expect(!undo.canUndo)

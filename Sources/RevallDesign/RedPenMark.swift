@@ -13,6 +13,6 @@ public struct RedPenMark: View {
             .padding(.horizontal, 5)
             .frame(minWidth: 18, minHeight: 18)
             .background(Look.redPen, in: .capsule)
-            .accessibilityLabel("指摘 \(number)")
+            .accessibilityLabel("コメント \(number)")
     }
 }

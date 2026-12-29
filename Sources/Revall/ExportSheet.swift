@@ -32,33 +32,35 @@ struct ExportSheet: View {
     }
 
     @ViewBuilder private var settings: some View {
-        Text("赤ペン入りのPDFを書き出す").font(.title3.weight(.semibold))
-        Text(targets.isEmpty ? "指摘を付けたレポートがありません。" : "\(targets.count)件を、元と同じファイル名で書き出します。")
-        Text("本文に赤い下線と番号を入れ、最後に指摘の一覧を付けます。選んだ場所に新しいフォルダを作り、元のPDFは変えません。")
+        Text("コメント付きPDFを書き出す").font(.title3.weight(.semibold))
+        Text(targets.isEmpty ? "コメントのあるレポートがありません。" : "\(targets.count)個のPDFを書き出します。")
+        Text("コメントした箇所に赤い下線と番号が付き、最後のページにコメントの一覧が入ります。元のPDFは変更されません。")
             .foregroundStyle(.secondary)
             .fixedSize(horizontal: false, vertical: true)
-        Picker("書き出す山", selection: $pile) {
-            Text("すべて").tag(Pile.ID?.none)
-            ForEach(workspace.piles) { Text($0.name).tag(Pile.ID?.some($0.id)) }
+        if !workspace.isUnsorted {
+            Picker("グループ", selection: $pile) {
+                Text("すべて").tag(Pile.ID?.none)
+                ForEach(workspace.piles) { Text($0.name).tag(Pile.ID?.some($0.id)) }
+            }
+            .fixedSize()
         }
-        .fixedSize()
-        Toggle("指摘のないレポートも、そのまま入れる", isOn: $includesUnmarked)
+        Toggle("コメントのないレポートも含める", isOn: $includesUnmarked)
         if workspace.lostTargets > 0 {
             Label(
-                "PDFが変わったか見つからないため、\(workspace.lostTargets)か所の指摘は入りません。",
+                "PDFが変更されたか見つからないため、\(workspace.lostTargets)か所のコメントは含まれません。",
                 systemImage: "exclamationmark.triangle")
         }
         HStack {
             Spacer()
             Button("キャンセル", role: .cancel) { dismiss() }.keyboardShortcut(.cancelAction)
-            Button("保存先を選ぶ…") { isChoosing = true }
+            Button("保存先を選択…") { isChoosing = true }
                 .keyboardShortcut(.defaultAction)
                 .disabled(targets.isEmpty)
         }
         .fileImporter(isPresented: $isChoosing, allowedContentTypes: [.folder]) { choice in
             switch choice {
             case .success(let url): workspace.export(targets, to: url)
-            case .failure(let error): workspace.problem = "保存先を選べませんでした。\(error.localizedDescription)"
+            case .failure(let error): workspace.problem = "保存先を選択できませんでした。\(error.localizedDescription)"
             }
             // 失敗の知らせは主画面に出るので、シートを閉じて見えるようにする
             if workspace.problem != nil { dismiss() }
@@ -67,20 +69,20 @@ struct ExportSheet: View {
 
     @ViewBuilder private func writing(_ progress: (done: Int, total: Int)) -> some View {
         ProgressView(value: Double(progress.done), total: Double(max(progress.total, 1))) {
-            Text("書き出しています（\(progress.done)/\(progress.total)）")
+            Text("書き出し中…（\(progress.done)/\(progress.total)）")
         }
         HStack {
             Spacer()
-            Button("やめる", role: .cancel) { workspace.cancelExport() }.keyboardShortcut(.cancelAction)
+            Button("キャンセル", role: .cancel) { workspace.cancelExport() }.keyboardShortcut(.cancelAction)
         }
     }
 
     @ViewBuilder private func finished(_ outcome: ExportOutcome) -> some View {
-        Text(outcome.isCancelled ? "途中でやめました" : "書き出しました").font(.title3.weight(.semibold))
-        Text("\(outcome.written)件を「\(outcome.folder.lastPathComponent)」に入れました。")
+        Text(outcome.isCancelled ? "書き出しをキャンセルしました" : "書き出しが完了しました").font(.title3.weight(.semibold))
+        Text("\(outcome.written)個のPDFを「\(outcome.folder.lastPathComponent)」に保存しました。")
             .fixedSize(horizontal: false, vertical: true)
         if !outcome.failures.isEmpty {
-            Label("\(outcome.failures.count)件は書き出せませんでした。", systemImage: "exclamationmark.triangle")
+            Label("\(outcome.failures.count)個のPDFを書き出せませんでした。", systemImage: "exclamationmark.triangle")
             List(outcome.failures) { failure in
                 VStack(alignment: .leading) {
                     Text(failure.path)

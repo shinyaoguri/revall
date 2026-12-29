@@ -22,12 +22,12 @@ struct SortSheet: View {
         VStack(alignment: .leading, spacing: Space.m) {
             Text(title).font(.title3.weight(.semibold))
             if isWorking {
-                ProgressView("使っている言葉を比べています")
+                ProgressView("内容を比較中…")
                     .frame(maxWidth: .infinity, minHeight: 160)
             } else if let grouping {
                 proposal(grouping)
             } else {
-                Text("内容の違いを見つけられませんでした。分けるには、文字の入ったレポートが\(Grouping.minimumReports)件以上必要です。")
+                Text("グループに分けられませんでした。内容の違いが小さいか、文字を読み取れるレポートが\(Grouping.minimumReports)件未満です。")
                     .fixedSize(horizontal: false, vertical: true)
             }
             buttons
@@ -42,36 +42,36 @@ struct SortSheet: View {
     }
 
     private var title: String {
-        scope.pile.map { "「\(Pile.name(of: $0))」を内容で分ける" } ?? "全員を内容で分ける"
+        scope.pile.map { "「\(Pile.name(of: $0))」を内容でグループ分け" } ?? "内容でグループ分け"
     }
 
     @ViewBuilder private func proposal(_ grouping: Grouping) -> some View {
         let option = grouping.options[choice]
-        Text("使っている言葉が近いレポートを集めた案です。名前は、その山に多い言葉から付けています。")
+        Text("似た言葉が使われているレポートをまとめます。")
             .foregroundStyle(.secondary)
             .fixedSize(horizontal: false, vertical: true)
-        Stepper("山の数：\(option.piles.count)", value: $choice, in: 0...(grouping.options.count - 1))
+        Stepper("グループ数：\(option.piles.count)", value: $choice, in: 0...(grouping.options.count - 1))
             .fixedSize()
         if option.isVague {
-            Label("内容の差が小さく、はっきりとは分かれていません。", systemImage: "questionmark.circle")
+            Label("内容の違いが小さいため、正しく分かれていない可能性があります。", systemImage: "questionmark.circle")
         }
         List {
             ForEach(Array(option.piles.enumerated()), id: \.offset) { _, pile in
                 row(
-                    pile.name.isEmpty ? "新しい山" : pile.name, count: pile.reports.count,
+                    pile.name.isEmpty ? "新規グループ" : pile.name, count: pile.reports.count,
                     detail: pile.words.isEmpty
-                        ? "目立って多い言葉はありません" : "多い言葉：" + pile.words.joined(separator: "、"))
+                        ? "共通するキーワードはありません" : "キーワード：" + pile.words.joined(separator: "、"))
             }
             if !option.rest.isEmpty {
                 row(
                     Pile.name(of: scope.pile ?? Arrangement.unsorted), count: option.rest.count,
-                    detail: "どの山とも似ていないか、文字を読めないため残します")
+                    detail: "ほかに似たレポートがないか、文字を読み取れないレポート")
             }
         }
         .frame(height: 260)
         Text(
-            (scope.pile == nil ? "いまの山と入れ替わります。" : "")
-                + "PDFのファイルは動かしません。編集メニューの「取り消す」で、いまの分け方に戻せます。"
+            (scope.pile == nil ? "現在のグループは置き換えられます。" : "")
+                + "「編集」メニューの「取り消す」で元に戻せます。"
         )
         .font(.subheadline)
         .foregroundStyle(.secondary)
@@ -98,7 +98,7 @@ struct SortSheet: View {
                 Button("閉じる") { dismiss() }.keyboardShortcut(.defaultAction)
             } else {
                 Button("キャンセル", role: .cancel) { dismiss() }.keyboardShortcut(.cancelAction)
-                Button("この分け方にする") {
+                Button("適用") {
                     if let grouping { workspace.adopt(grouping.options[choice], in: scope.pile) }
                     dismiss()
                 }

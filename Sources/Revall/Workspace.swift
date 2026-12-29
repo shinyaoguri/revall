@@ -88,8 +88,8 @@ final class Workspace {
             notebook = try folder.notebook()
         } catch NotebookError.unreadable {
             problem = """
-                指摘のファイル（\(ReportFolder.notebookName)）を読めないため、フォルダを開きませんでした。
-                新しい版のrevallで作ったものなら、revallを更新してください。
+                コメントのファイル（\(ReportFolder.notebookName)）を読み込めないため、フォルダを開けませんでした。
+                新しいバージョンのrevallで作成した場合は、revallをアップデートしてください。
                 """
             return
         } catch {
@@ -147,7 +147,7 @@ final class Workspace {
                 switch outcome {
                 case .success(let report):
                     if report.text.hasNoText {
-                        unread.append(UnreadFile(path: file.path, reason: "文字が入っていません（スキャンや手書き）"))
+                        unread.append(UnreadFile(path: file.path, reason: "文字を読み取れません（スキャンまたは手書き）"))
                     }
                     loaded.append(report)
                 case .failure(let error):
@@ -174,9 +174,9 @@ final class Workspace {
 
     private static func reason(for error: any Error) -> String {
         switch error as? ReportReadError {
-        case .locked: "パスワードが必要です"
-        case .unreadable: "PDFとして読めません"
-        case .changed: "読み込んだ後にPDFが変わりました。フォルダを読み直してください"
+        case .locked: "パスワードで保護されています"
+        case .unreadable: "PDFとして開けません"
+        case .changed: "読み込み後にPDFが変更されました。フォルダを再読み込みしてください"
         case nil: error.localizedDescription
         }
     }
@@ -315,7 +315,7 @@ final class Workspace {
         changed.piles = piles
         guard save(changed) else { return false }
         undoManager?.registerUndo(withTarget: self) { $0.arrange(before) }
-        undoManager?.setActionName("山の変更")
+        undoManager?.setActionName("グループの変更")
         return true
     }
 
@@ -332,7 +332,7 @@ final class Workspace {
         guard name != pile else { return }
         var arrangement = notebook.piles
         guard arrangement.rename(pile, to: name, avoiding: pileNames) else {
-            problem = name.isEmpty ? "山の名前を入れてください。" : "「\(name)」という山が、すでにあります。"
+            problem = name.isEmpty ? "グループ名を入力してください。" : "「\(name)」というグループはすでにあります。"
             return
         }
         arrange(arrangement)
@@ -572,10 +572,10 @@ final class Workspace {
         do {
             destination = try folder.makeReturnFolder(in: parent)
         } catch ReturnFolderError.insideReports {
-            problem = "レポートのフォルダの中には書き出せません。返却用のPDFが、次に開いたときに提出物と混ざるためです。"
+            problem = "レポートのフォルダ内には書き出せません。別の場所を選択してください。"
             return
         } catch {
-            problem = "書き出し先のフォルダを作れませんでした。\(error.localizedDescription)"
+            problem = "書き出し先のフォルダを作成できませんでした。\(error.localizedDescription)"
             return
         }
         let jobs = targets.map { report in
@@ -634,7 +634,7 @@ final class Workspace {
             notebook = changed
             return true
         } catch {
-            problem = "指摘を保存できませんでした。\(error.localizedDescription)"
+            problem = "変更を保存できませんでした。\(error.localizedDescription)"
             return false
         }
     }

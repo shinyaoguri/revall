@@ -19,10 +19,10 @@ public struct Arrangement: Codable, Equatable, Sendable {
         moved[report] = pile == (folder ?? Self.unsorted) ? nil : pile
     }
 
-    /// 空の山を作る。名前が空なら「新しい山」とし、同じ名前があれば後ろに番号を付ける
+    /// 空の山を作る。名前が空なら「新規グループ」とし、同じ名前があれば後ろに番号を付ける
     /// - Returns: 付けた名前
     public mutating func add(_ name: String, avoiding taken: [String]) -> String {
-        let base = name.isEmpty ? "新しい山" : name
+        let base = name.isEmpty ? "新規グループ" : name
         var candidate = base
         var number = 2
         while taken.contains(candidate) || added.contains(candidate) {

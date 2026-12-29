@@ -32,7 +32,7 @@ struct ReportWindow: View {
             switch choice {
             case .success(let urls): urls.forEach(open)
             case .failure(let error):
-                state.workspace.problem = "フォルダを選べませんでした。\(error.localizedDescription)"
+                state.workspace.problem = "フォルダを選択できませんでした。\(error.localizedDescription)"
             }
         }
         .dropDestination(for: URL.self) { urls, _ in

@@ -41,9 +41,9 @@ struct MapView: View {
                 }
             }
         }
-        .alert("山の名前を変える", isPresented: isRenaming, presenting: renaming) { pile in
-            TextField("山の名前", text: $newName)
-            Button("変える") { workspace.rename(pile, to: newName) }
+        .alert("グループ名を変更", isPresented: isRenaming, presenting: renaming) { pile in
+            TextField("グループ名", text: $newName)
+            Button("変更") { workspace.rename(pile, to: newName) }
             Button("キャンセル", role: .cancel) {}
         }
     }
@@ -110,12 +110,12 @@ private struct PileView: View {
             isTargeted = $0
         }
         .contextMenu {
-            Button("この山を内容で分ける…", action: sort)
+            Button("内容でグループ分け…", action: sort)
                 .disabled(pile.reports.count < Grouping.minimumReports)
             if pile.isAdded {
                 Divider()
-                Button("名前を変える…", action: rename)
-                Button("山をなくす") { workspace.removePile(pile.id) }
+                Button("グループ名を変更…", action: rename)
+                Button("グループを解除") { workspace.removePile(pile.id) }
             }
         }
         .accessibilityElement(children: .contain)
@@ -168,23 +168,23 @@ private struct PileView: View {
     @ViewBuilder private func menu(_ report: Report, _ status: ReportThumb.Status) -> some View {
         Button("開く") { workspace.openReport(report.id) }
         if status.order == nil, !workspace.opened.isEmpty {
-            Button("横に並べて開く") { workspace.openReport(report.id, adding: true) }
+            Button("並べて表示") { workspace.openReport(report.id, adding: true) }
         }
         if status.hits > 0, workspace.shownFinding == nil {
             Divider()
-            Button(status.isTarget ? "指摘の対象から外す" : "指摘の対象に入れる") {
+            Button(status.isTarget ? "検索結果の選択を解除" : "検索結果を選択") {
                 workspace.setChecked(!status.isTarget, for: report.id)
             }
         }
         Divider()
-        Menu("山へ動かす") {
+        Menu("グループに移動") {
             ForEach(others.filter { $0.id != pile.id }) { other in
                 Button(other.name) { workspace.move([report.id], to: other.id) }
             }
             if let home = workspace.hiddenHome(of: report) {
                 Button(Pile.name(of: home)) { workspace.move([report.id], to: home) }
             }
-            Button("新しい山") { workspace.move([report.id], to: nil) }
+            Button("新規グループ") { workspace.move([report.id], to: nil) }
         }
     }
 }
@@ -195,7 +195,7 @@ private struct NewPileView: View {
     @State private var isTargeted = false
 
     var body: some View {
-        Text("ここへ動かすと、新しい山になります")
+        Text("ここにドラッグして新規グループを作成")
             .font(.subheadline)
             .foregroundStyle(.secondary)
             .frame(maxWidth: .infinity, minHeight: 72, maxHeight: .infinity)

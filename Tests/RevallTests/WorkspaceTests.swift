@@ -52,7 +52,7 @@ import Testing
         try writeReports()
         try writePDF([["K26003 上田 美月"]], to: folder.appending(path: "c.pdf"))
         let workspace = await open()
-        #expect(workspace.piles.map(\.name) == ["課題1", "課題2", "まだ分けていない"])
+        #expect(workspace.piles.map(\.name) == ["課題1", "課題2", "未分類"])
 
         #expect(workspace.move(["c.pdf"], to: "課題2") == "課題2")
         let added = try #require(workspace.move(["課題1/a.pdf"], to: nil))
@@ -92,7 +92,7 @@ import Testing
         #expect(workspace.selection.title == "2人・3か所")
 
         workspace.move(["\(second)/report.pdf"], to: nil, naming: "光")
-        #expect(workspace.piles.map(\.name) == ["光", "まだ分けていない"])
+        #expect(workspace.piles.map(\.name) == ["光", "未分類"])
         #expect(!workspace.isUnsorted)
     }
 
@@ -120,7 +120,7 @@ import Testing
 
         workspace.adopt(option)
         let names = workspace.piles.map(\.name)
-        #expect(names == option.piles.map(\.name) + ["まだ分けていない"])
+        #expect(names == option.piles.map(\.name) + ["未分類"])
         #expect(await open().piles.map(\.name) == names)
 
         undo.undo()

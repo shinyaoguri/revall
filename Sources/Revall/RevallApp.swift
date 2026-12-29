@@ -23,36 +23,41 @@ struct RevallApp: App {
                     if let front { front.isChoosing = true } else { openWindow(id: ReportWindow.id) }
                 }
                 .keyboardShortcut("o")
-                Button("赤ペン入りPDFを書き出す…") { front?.isExporting = true }
+                Button("コメント付きPDFを書き出す…") { front?.isExporting = true }
                     .keyboardShortcut("e", modifiers: [.command, .shift])
                     .disabled(workspace?.reports.isEmpty ?? true)
             }
             CommandGroup(before: .toolbar) {
-                Button("フォルダを読み直す") {
+                Button("フォルダを再読み込み") {
                     if let workspace, let folder = workspace.folder { workspace.open(folder.url) }
                 }
                 .keyboardShortcut("r")
                 .disabled(workspace?.folder == nil)
             }
             CommandMenu("レポート") {
-                Button("内容で分ける…") { front?.sorting = SortScope(pile: nil) }
+                Button("内容でグループ分け…") { front?.sorting = SortScope(pile: nil) }
                     .disabled(workspace?.reports.isEmpty ?? true)
                 Divider()
-                Button("次の人") { step(by: 1) }.keyboardShortcut("]")
-                Button("前の人") { step(by: -1) }.keyboardShortcut("[")
+                Button("次のレポート") { step(by: 1) }.keyboardShortcut("]")
+                Button("前のレポート") { step(by: -1) }.keyboardShortcut("[")
                 Divider()
-                Button("全体に戻る") { workspace?.closeAll() }
+                Button("すべて閉じる") { workspace?.closeAll() }
                     .keyboardShortcut("0")
                     .disabled(workspace?.opened.isEmpty ?? true)
             }
-            CommandGroup(after: .help) {
-                Button("部品の見本") { openWindow(id: "catalog") }
-            }
+            #if DEBUG
+                CommandGroup(after: .help) {
+                    Button("部品の見本") { openWindow(id: "catalog") }
+                }
+            #endif
         }
 
-        Window("部品の見本", id: "catalog") { CatalogView() }
-            .windowResizability(.contentSize)
-            .defaultLaunchBehavior(.suppressed)
+        // 開発で部品を確かめるためのもの。配るアプリには入れない
+        #if DEBUG
+            Window("部品の見本", id: "catalog") { CatalogView() }
+                .windowResizability(.contentSize)
+                .defaultLaunchBehavior(.suppressed)
+        #endif
     }
 
     /// 並べているときは、最後に加えた右端を替える
