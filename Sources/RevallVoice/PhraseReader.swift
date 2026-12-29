@@ -54,12 +54,12 @@ public enum PhraseReader {
         let model = SystemLanguageModel.default
         switch model.availability {
         case .available:
-            return model.supportsLocale(Locale(identifier: "ja_JP")) ? nil : "Macに内蔵の言語モデルが、日本語に対応していません。"
-        case .unavailable(.deviceNotEligible): return "このMacは、Apple Intelligenceに対応していません。"
+            return model.supportsLocale(Locale(identifier: "ja_JP")) ? nil : "このMacの言語モデルは日本語に対応していません。"
+        case .unavailable(.deviceNotEligible): return "このMacはApple Intelligenceに対応していません。"
         case .unavailable(.appleIntelligenceNotEnabled):
-            return "Apple Intelligenceがオフです。システム設定でオンにすると使えます。"
-        case .unavailable(.modelNotReady): return "言語モデルを準備中です。ダウンロードが終わると使えます。"
-        case .unavailable: return "Macに内蔵の言語モデルを使えません。"
+            return "Apple Intelligenceがオフになっています。システム設定でオンにすると使用できます。"
+        case .unavailable(.modelNotReady): return "Apple Intelligenceを準備中です。ダウンロードが完了すると使用できます。"
+        case .unavailable: return "Apple Intelligenceを使用できません。"
         }
     }
 

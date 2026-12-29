@@ -125,7 +125,7 @@ final class Asking {
     fileprivate func giveWay() {
         guard hearing != nil else { return }
         cancel()
-        note = "別のウィンドウで聞き取りを始めたため、ここの聞き取りを止めました。"
+        note = "別のウィンドウで音声入力を開始したため、停止しました。"
     }
 
     /// 終わるまで待つ (テスト用)
@@ -136,12 +136,12 @@ final class Asking {
         let phrase = phrase.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !phrase.isEmpty else {
             stage = .idle
-            note = "言葉を聞き取れませんでした。もう一度話すか、文字で入れてください。"
+            note = "音声を認識できませんでした。もう一度話すか、文字で入力してください。"
             return
         }
         if let obstacle = obstacle() {
             stage = .idle
-            note = "\(obstacle)条件は「条件を加える」で選べます。"
+            note = "\(obstacle)「条件を追加」から条件を選択してください。"
             return
         }
         stage = .reading
@@ -153,26 +153,27 @@ final class Asking {
             note = Self.note(for: reading)
         } catch {
             guard !Task.isCancelled else { return }
-            note = "条件にできませんでした。言い方を変えるか、「条件を加える」で選んでください。"
+            note = "条件を作成できませんでした。別の表現で入力するか、「条件を追加」から選択してください。"
         }
         stage = .idle
     }
 
     private static func note(for reading: PhraseReading) -> String? {
+        let usable = "使用できる条件は、語句の有無、文字数、見出しの有無です。"
         let leftover = reading.leftover.map { "「\($0)」" }.joined()
         if reading.filter.conditions.isEmpty {
-            return "\(leftover.isEmpty ? "この内容" : leftover)は、条件にできませんでした。調べられるのは、言葉の有無、字数、見出しの有無です。"
+            return "\(leftover.isEmpty ? "この内容" : leftover)からは条件を作成できません。\(usable)"
         }
-        return leftover.isEmpty ? nil : "\(leftover)は条件にできないため、使っていません。"
+        return leftover.isEmpty ? nil : "\(leftover)は条件に含まれていません。\(usable)"
     }
 
     private static func reason(for error: any Error) -> String {
         switch error as? DictationError {
-        case .noJapanese: "このMacの音声認識は、日本語に対応していません。文字で入れてください。"
-        case .denied: "マイクを使えません。システム設定の「プライバシーとセキュリティ」の「マイク」で、revallを許可してください。"
-        case .noMicrophone: "マイクが見つかりません。つないでから、もう一度話してください。"
-        case .notBundled: "この起動の仕方では、マイクを使えません。build/Revall.appを開いてください。"
-        case nil: "音声認識を使えませんでした。\(error.localizedDescription)"
+        case .noJapanese: "このMacの音声認識は日本語に対応していません。文字で入力してください。"
+        case .denied: "マイクへのアクセスが許可されていません。システム設定の「プライバシーとセキュリティ」の「マイク」で、revallを許可してください。"
+        case .noMicrophone: "マイクが見つかりません。マイクを接続して、もう一度お試しください。"
+        case .notBundled: "この起動方法ではマイクを使用できません。build/Revall.appを開いてください。"
+        case nil: "音声認識を使用できませんでした。\(error.localizedDescription)"
         }
     }
 }

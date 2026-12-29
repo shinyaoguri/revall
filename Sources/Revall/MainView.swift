@@ -113,7 +113,7 @@ struct MainView: View {
             return "\(workspace.reports.count)人・\(workspace.piles.count)つの山"
         }
         if workspace.shownFinding == nil, !workspace.isSearching {
-            return workspace.filtered.map { "\($0.passing.count)人が条件に合う" } ?? ""
+            return workspace.filtered.map { "\($0.passing.count)件のレポートが条件に一致" } ?? ""
         }
         let found = workspace.result.matches
         let count = SelectionCount(people: Set(found.map(\.place.report)).count, places: found.count)
@@ -167,10 +167,10 @@ struct MainView: View {
             .disabled(!workspace.canChoose)
         }
         ToolbarItem {
-            Button("絞り込む", systemImage: "line.3.horizontal.decrease") {
+            Button("フィルタ", systemImage: "line.3.horizontal.decrease") {
                 if isAsking { stopAsking() } else { isAsking = true }
             }
-            .help("話すか書いた内容で、全員のレポートを絞り込む")
+            .help("条件を指定してレポートを絞り込む")
             .keyboardShortcut("f", modifiers: [.command, .shift])
             .disabled(workspace.reports.isEmpty)
         }

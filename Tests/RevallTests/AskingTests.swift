@@ -71,7 +71,7 @@ import Testing
         #expect(statuses["b.pdf"]?.isDimmed == true)
 
         workspace.apply("センサと書く")
-        #expect(workspace.notebook.findings.first?.query == "考察が10字未満・「センサー」を含む")
+        #expect(workspace.notebook.findings.first?.query == "考察が10文字未満・「センサー」を含む")
         workspace.filter = ReportFilter()
         await workspace.settle()
         #expect(workspace.filtered == nil)
@@ -86,8 +86,8 @@ import Testing
         workspace.openReport("b.pdf")
         workspace.step(workspace.opened[0].id, by: 1)
         #expect(workspace.opened.map(\.place.report) == ["c.pdf"])
-        #expect(workspace.gather() == "考察が10字以上")
-        #expect(workspace.piles.first { $0.id == "考察が10字以上" }?.reports.count == 2)
+        #expect(workspace.gather() == "考察が10文字以上")
+        #expect(workspace.piles.first { $0.id == "考察が10文字以上" }?.reports.count == 2)
 
         // 検索すると、条件に合う人の中から探す
         workspace.query = "センサー"
@@ -120,7 +120,7 @@ import Testing
         asking.submit(for: workspace)
         await asking.settle()
         #expect(workspace.filter == filter)
-        #expect(asking.note?.hasPrefix("「よく書けている人」は、条件にできませんでした。") == true)
+        #expect(asking.note?.hasPrefix("「よく書けている人」からは条件を作成できません。") == true)
     }
 
     @Test func 聞き取れない理由を示す() async throws {

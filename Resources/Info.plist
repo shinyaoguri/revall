@@ -31,7 +31,7 @@
 	<key>NSRemovableVolumesUsageDescription</key>
 	<string>選んだフォルダのPDFを読んで表示し、付けた指摘を同じフォルダに保存します。</string>
 	<key>NSMicrophoneUsageDescription</key>
-	<string>話した内容を文字にして、レポートを絞り込みます。音声はこのMacの中だけで処理します。</string>
+	<string>音声入力でレポートを絞り込むために使用します。音声はこのMac上で処理されます。</string>
 	<key>NSNetworkVolumesUsageDescription</key>
 	<string>選んだフォルダのPDFを読んで表示し、付けた指摘を同じフォルダに保存します。</string>
 </dict>

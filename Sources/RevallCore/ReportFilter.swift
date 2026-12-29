@@ -48,14 +48,14 @@ public struct Condition: Identifiable, Hashable, Sendable {
         }
     }
 
-    /// 例: 考察が300字未満
+    /// 例: 考察が300文字未満
     public var title: String {
         let place = section.isEmpty ? "全体" : section
         return switch kind {
         case .includes: section.isEmpty ? "「\(word)」を含む" : "\(place)に「\(word)」を含む"
         case .excludes: section.isEmpty ? "「\(word)」を含まない" : "\(place)に「\(word)」を含まない"
-        case .shorter: "\(place)が\(letters)字未満"
-        case .longer: "\(place)が\(letters)字以上"
+        case .shorter: "\(place)が\(letters)文字未満"
+        case .longer: "\(place)が\(letters)文字以上"
         case .lacksSection: "\(section)の見出しがない"
         }
     }
@@ -87,9 +87,9 @@ public struct ReportFilter: Hashable, Sendable {
     /// 書きかけの条件しかない
     public var isEmpty: Bool { !conditions.contains(where: \.isComplete) }
 
-    /// 例: 考察が300字未満・「センサー」を含む
+    /// 例: 考察が300文字未満・「センサー」を含む
     public var title: String {
-        conditions.filter(\.isComplete).map(\.title).joined(separator: matchesAny ? "か、" : "・")
+        conditions.filter(\.isComplete).map(\.title).joined(separator: matchesAny ? "または" : "・")
     }
 
     /// - Parameter outlines: レポートごとの節

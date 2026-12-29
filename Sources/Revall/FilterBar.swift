@@ -33,16 +33,15 @@ struct FilterBar: View {
     private var phrase: some View {
         HStack(spacing: Space.s) {
             if asking.stage == .idle || asking.stage == .reading {
-                Button("話す", systemImage: "mic") { asking.start(for: workspace) }
+                Button("音声入力", systemImage: "mic") { asking.start(for: workspace) }
                     .disabled(asking.stage == .reading)
-                    .help("絞り込みたいことを話す")
             } else {
-                Button("話し終える", systemImage: "stop.fill") { asking.finish() }
+                Button("音声入力を終了", systemImage: "stop.fill") { asking.finish() }
                     .buttonStyle(.borderedProminent)
                     .keyboardShortcut(.defaultAction)
             }
             TextField(
-                "絞り込みたいこと", text: $asking.phrase, prompt: Text("例：考察が短くて、センサーって書いてる人")
+                "絞り込む条件", text: $asking.phrase, prompt: Text("例：考察が短くて、「センサー」と書いている人")
             )
             .labelsHidden()
             .textFieldStyle(.roundedBorder)
@@ -50,26 +49,26 @@ struct FilterBar: View {
             .disabled(asking.stage != .idle)
             .onSubmit { if !asking.phrase.isEmpty { asking.submit(for: workspace) } }
             ProcessingPlaceLabel(.thisMac).fixedSize()
-            Button("絞り込みをやめる", systemImage: "xmark", action: close)
+            Button("フィルタを解除", systemImage: "xmark", action: close)
                 .labelStyle(.iconOnly)
                 .buttonStyle(.borderless)
-                .help("絞り込みをやめて、全員を表示する")
+                .help("フィルタを解除")
         }
     }
 
     private var status: String? {
         switch asking.stage {
         case .idle: nil
-        case .starting: "音声認識を準備しています"
-        case .downloading: "日本語の音声認識をダウンロードしています。初回だけかかります"
-        case .listening: "聞いています。話し終えたら「話し終える」を押してください"
-        case .reading: "条件に直しています"
+        case .starting: "音声認識を準備中…"
+        case .downloading: "日本語の音声認識をダウンロード中…（初回のみ）"
+        case .listening: "音声を入力中…"
+        case .reading: "条件を作成中…"
         }
     }
 
     private var summary: some View {
         HStack(spacing: Space.s) {
-            Menu("条件を加える") {
+            Menu("条件を追加") {
                 ForEach(Condition.Kind.allCases, id: \.self) { kind in
                     Button(kind.label) { add(kind) }
                 }
@@ -77,17 +76,17 @@ struct FilterBar: View {
             .fixedSize()
             if workspace.filter.conditions.count > 1 {
                 Picker("条件の組み合わせ", selection: $workspace.filter.matchesAny) {
-                    Text("すべてに合う").tag(false)
-                    Text("どれかに合う").tag(true)
+                    Text("すべての条件に一致").tag(false)
+                    Text("いずれかの条件に一致").tag(true)
                 }
                 .labelsHidden()
                 .fixedSize()
             }
             if let filtered = workspace.filtered {
-                Text("\(filtered.passing.count)人が条件に合う").fixedSize()
+                Text("\(filtered.passing.count)件のレポートが条件に一致").fixedSize()
                 if !filtered.undecided.isEmpty {
                     Label(
-                        "\(filtered.undecided.count)人は、見出しか文字が見つからず、決められないため入れていません。",
+                        "\(filtered.undecided.count)件は、見出しまたは文字を読み取れないため判定できません。",
                         systemImage: "questionmark.circle"
                     )
                     .foregroundStyle(.secondary)
@@ -118,8 +117,8 @@ private struct ConditionRow: View {
 
     var body: some View {
         HStack(spacing: Space.s) {
-            Picker("調べる節", selection: changing(\.section)) {
-                Text(condition.kind == .lacksSection ? "見出しを選ぶ" : "レポート全体").tag("")
+            Picker("検索する範囲", selection: changing(\.section)) {
+                Text(condition.kind == .lacksSection ? "見出しを選択" : "レポート全体").tag("")
                 Divider()
                 ForEach(choices, id: \.self) { Text($0).tag($0) }
             }
@@ -131,26 +130,26 @@ private struct ConditionRow: View {
             .labelsHidden()
             .fixedSize()
             if condition.kind.usesWord {
-                TextField("言葉", text: $condition.word)
+                TextField("語句", text: $condition.word)
                     .labelsHidden()
                     .textFieldStyle(.roundedBorder)
                     .frame(maxWidth: 200)
             }
             if condition.kind.usesLetters {
-                TextField("字数", value: letters, format: .number.grouping(.never))
+                TextField("文字数", value: letters, format: .number.grouping(.never))
                     .labelsHidden()
                     .textFieldStyle(.roundedBorder)
                     .multilineTextAlignment(.trailing)
                     .frame(width: 72)
-                Text("字")
+                Text("文字")
                 if condition.isGuess {
                     Text(guess).font(.subheadline).foregroundStyle(.secondary).lineLimit(1)
                 }
             }
-            Button("条件を外す", systemImage: "minus.circle", action: remove)
+            Button("条件を削除", systemImage: "minus.circle", action: remove)
                 .labelStyle(.iconOnly)
                 .buttonStyle(.borderless)
-                .help("この条件を外す")
+                .help("条件を削除")
         }
     }
 
@@ -161,8 +160,8 @@ private struct ConditionRow: View {
     }
 
     private var guess: String {
-        if condition.letters == 0 { return "見出しが見つからず、目安を決められません" }
-        return condition.kind == .shorter ? "目安（短いほうの4分の1）" : "目安（長いほうの4分の1）"
+        if condition.letters == 0 { return "見出しが見つからないため、文字数を自動で設定できません" }
+        return condition.kind == .shorter ? "目安（短いほうから約25%）" : "目安（長いほうから約25%）"
     }
 
     /// 節や種類を変えたら、目安も決め直す
@@ -192,10 +191,10 @@ private struct ConditionRow: View {
 extension Condition.Kind {
     fileprivate var label: String {
         switch self {
-        case .includes: "言葉を含む"
-        case .excludes: "言葉を含まない"
-        case .shorter: "字数が次より少ない"
-        case .longer: "字数が次の数以上"
+        case .includes: "次の語句を含む"
+        case .excludes: "次の語句を含まない"
+        case .shorter: "文字数が次より少ない"
+        case .longer: "文字数が次の値以上"
         case .lacksSection: "見出しがない"
         }
     }

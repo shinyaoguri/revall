@@ -40,8 +40,8 @@ struct MatchList: View {
                 ContentUnavailableView.search(text: workspace.query)
             } else if workspace.shownFinding == nil, workspace.filtered?.passing.isEmpty == true {
                 ContentUnavailableView(
-                    "条件に合うレポートがありません", systemImage: "line.3.horizontal.decrease",
-                    description: Text("条件を外すか、字数や言葉を変えてください"))
+                    "条件に一致するレポートがありません", systemImage: "line.3.horizontal.decrease",
+                    description: Text("条件を変更するか、削除してください。"))
             }
         }
     }

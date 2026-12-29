@@ -18,8 +18,8 @@ struct BottomBar: View {
                 workspace.selection.isEmpty
             {
                 // 字数や見出しだけの条件では、指摘を付ける箇所が無い
-                Text("\(people)人が条件に合う").fixedSize()
-                Button("山にまとめる") { workspace.gather() }.fixedSize().disabled(people == 0)
+                Text("\(people)件のレポートが条件に一致").fixedSize()
+                Button("グループにまとめる") { workspace.gather() }.fixedSize().disabled(people == 0)
             } else if workspace.canChoose {
                 SelectionBar(count: workspace.selection) {
                     workspace.gather()

@@ -89,7 +89,7 @@ import Testing
         #expect(
             ReportFilter([
                 Condition(kind: .shorter, section: "考察", letters: 300), Condition(kind: .includes, word: "光"),
-            ]).title == "考察が300字未満・「光」を含む")
+            ]).title == "考察が300文字未満・「光」を含む")
     }
 
     @Test func 字数の目安は短いほうと長いほうの4分の1にする() {
