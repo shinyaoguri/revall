@@ -30,7 +30,11 @@ struct MainView: View {
                     }
                 }
             }
-            .safeAreaBar(edge: .bottom) { if !workspace.reports.isEmpty { BottomBar(workspace: workspace, showsSize: face == .map) } }
+            .safeAreaBar(edge: .bottom) {
+                if !workspace.reports.isEmpty {
+                    BottomBar(workspace: workspace, showsSize: face == .map)
+                }
+            }
             .navigationTitle(title)
             .navigationSubtitle(subtitle)
             .toolbar { toolbar }

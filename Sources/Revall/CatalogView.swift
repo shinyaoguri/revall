@@ -36,7 +36,8 @@ struct CatalogView: View {
             Section("ReportThumb") {
                 HStack(spacing: Space.l) {
                     ForEach(Self.thumbs.indices, id: \.self) { index in
-                        ReportThumb(image: nil, name: "青木", detail: "k26001", width: 72, status: Self.thumbs[index])
+                        ReportThumb(
+                            image: nil, name: "青木", detail: "k26001", width: 72, status: Self.thumbs[index])
                     }
                 }
                 .padding(Space.s)

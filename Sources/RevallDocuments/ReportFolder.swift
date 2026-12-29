@@ -82,7 +82,9 @@ public struct ReportFolder: Sendable {
             let path = item.standardizedFileURL.resolvingSymlinksInPath().pathComponents.dropFirst(base)
             files.append(ReportFile(path: path.joined(separator: "/"), url: item))
         }
-        return ReportFile.ungroupingSingles(files).sorted { $0.path.localizedStandardCompare($1.path) == .orderedAscending }
+        return ReportFile.ungroupingSingles(files).sorted {
+            $0.path.localizedStandardCompare($1.path) == .orderedAscending
+        }
     }
 
     public func notebook() throws -> Notebook {
