@@ -110,6 +110,14 @@ final class Workspace {
         loading = Task { await load(files) }
     }
 
+    /// ウィンドウを閉じた後に、読み込みを続けたり、全員分の文字と画像をメモリに残したりしない
+    func close() {
+        loading?.cancel()
+        searching?.cancel()
+        reports = []
+        result = SearchResult()
+    }
+
     /// 読み込みと検索が終わるまで待つ (テスト用)
     func settle() async {
         await loading?.value
@@ -184,7 +192,7 @@ final class Workspace {
             }
             namesLeft -= 1
             // 途中で閉じても、読んだ分は残す
-            if namesLeft.isMultiple(of: 20) { try? cache.save(students) }
+            if namesLeft.isMultiple(of: 20) { try? cache.add(students) }
         }
     }
 
