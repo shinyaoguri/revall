@@ -36,6 +36,14 @@ struct RevallApp: App {
                 .keyboardShortcut("r")
                 .disabled(workspace.folder == nil)
             }
+            CommandMenu("レポート") {
+                Button("次の人") { step(by: 1) }.keyboardShortcut("]")
+                Button("前の人") { step(by: -1) }.keyboardShortcut("[")
+                Divider()
+                Button("全体に戻る") { workspace.closeAll() }
+                    .keyboardShortcut("0")
+                    .disabled(workspace.opened.isEmpty)
+            }
             CommandGroup(after: .help) {
                 Button("部品の見本") { openWindow(id: "catalog") }
             }
@@ -44,6 +52,11 @@ struct RevallApp: App {
         Window("部品の見本", id: "catalog") { CatalogView() }
             .windowResizability(.contentSize)
             .defaultLaunchBehavior(.suppressed)
+    }
+
+    /// 並べているときは、最後に加えた右端を替える
+    private func step(by direction: Int) {
+        if let slot = workspace.opened.last { workspace.step(slot.id, by: direction) }
     }
 }
 

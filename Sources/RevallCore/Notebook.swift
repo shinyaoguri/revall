@@ -62,12 +62,14 @@ public struct ReturnItem: Hashable, Sendable {
     }
 }
 
-/// 1 つのフォルダに付けた、すべての指摘
+/// 1 つのフォルダに付けた、すべての指摘と山の分け方
 public struct Notebook: Codable, Equatable, Sendable {
     public static let currentVersion = 1
 
     public private(set) var version = currentVersion
     public var findings: [Finding] = []
+    /// レポートの山の分け方
+    public var piles = Arrangement()
     /// 学生に返した番号。レポートごとに、指摘の ID と番号を持つ
     ///
     /// 返した後に指摘を取り消しても残し、同じ番号を別の指摘に使わない。
@@ -75,12 +77,13 @@ public struct Notebook: Codable, Equatable, Sendable {
 
     public init() {}
 
-    private enum CodingKeys: CodingKey { case version, findings, issued }
+    private enum CodingKeys: CodingKey { case version, findings, piles, issued }
 
     public init(from decoder: any Decoder) throws {
         let values = try decoder.container(keyedBy: CodingKeys.self)
         version = try values.decode(Int.self, forKey: .version)
         findings = try values.decode([Finding].self, forKey: .findings)
+        piles = try values.decodeIfPresent(Arrangement.self, forKey: .piles) ?? Arrangement()
         issued = try values.decodeIfPresent([String: [String: Int]].self, forKey: .issued) ?? [:]
     }
 

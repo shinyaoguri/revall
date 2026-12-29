@@ -18,6 +18,10 @@ public enum Look {
     public static let redPen = Color(.sRGB, red: 215 / 255, green: 15 / 255, blue: 39 / 255)
     /// 検索に一致した文字の背景
     public static let hit = Color(nsColor: .systemYellow).opacity(0.4)
+    /// 俯瞰の紙の上に出す、一致の帯。紙と同じくダークモードでも変えない
+    public static let hitBand = Color(.sRGB, red: 1, green: 214 / 255, blue: 51 / 255)
+    /// 一致していても、指摘を付ける対象から外したもの
+    public static let idleBand = Color(.sRGB, white: 0.82)
     /// 紙面。ダークモードでも白のまま
     public static let paper = Color.white
     /// 見本の紙面の文字

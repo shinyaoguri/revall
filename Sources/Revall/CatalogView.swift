@@ -7,6 +7,21 @@ struct CatalogView: View {
     @State private var finding = "「センサー」は「センサ」と表記してください。"
     private let count = SelectionCount(people: 4, places: 5)
 
+    /// 一致なし、対象、対象外と指摘済み、開いている
+    private static let thumbs: [ReportThumb.Status] = {
+        var dimmed = ReportThumb.Status()
+        dimmed.isDimmed = true
+        var target = ReportThumb.Status()
+        target.hits = 3
+        target.isTarget = true
+        var marked = ReportThumb.Status()
+        marked.hits = 1
+        marked.isMarked = true
+        var opened = target
+        opened.order = 1
+        return [dimmed, target, marked, opened]
+    }()
+
     var body: some View {
         Form {
             Section("MatchRow") {
@@ -15,8 +30,16 @@ struct CatalogView: View {
                     isChecked: $isChecked)
             }
             Section("SelectionBar") {
-                SelectionBar(count: count) {}
-                SelectionBar(count: SelectionCount(people: 0, places: 0)) {}
+                SelectionBar(count: count, gather: {}, action: {})
+                SelectionBar(count: SelectionCount(people: 0, places: 0), gather: {}, action: {})
+            }
+            Section("ReportThumb") {
+                HStack(spacing: Space.l) {
+                    ForEach(Self.thumbs.indices, id: \.self) { index in
+                        ReportThumb(image: nil, name: "青木", width: 56, status: Self.thumbs[index])
+                    }
+                }
+                .padding(Space.s)
             }
             Section("FindingEditor") {
                 FindingEditor(

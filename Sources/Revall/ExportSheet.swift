@@ -8,9 +8,12 @@ struct ExportSheet: View {
     let workspace: Workspace
     @Environment(\.dismiss) private var dismiss
     @State private var includesUnmarked = false
+    @State private var pile: Pile.ID?
     @State private var isChoosing = false
 
-    private var targets: [Report] { workspace.exportTargets(includingUnmarked: includesUnmarked) }
+    private var targets: [Report] {
+        workspace.exportTargets(in: pile, includingUnmarked: includesUnmarked)
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: Space.m) {
@@ -34,6 +37,11 @@ struct ExportSheet: View {
         Text("本文に赤い下線と番号を入れ、最後に指摘の一覧を付けます。選んだ場所に新しいフォルダを作り、元のPDFは変えません。")
             .foregroundStyle(.secondary)
             .fixedSize(horizontal: false, vertical: true)
+        Picker("書き出す山", selection: $pile) {
+            Text("すべて").tag(Pile.ID?.none)
+            ForEach(workspace.piles) { Text($0.name).tag(Pile.ID?.some($0.id)) }
+        }
+        .fixedSize()
         Toggle("指摘のないレポートも、そのまま入れる", isOn: $includesUnmarked)
         if workspace.lostTargets > 0 {
             Label(

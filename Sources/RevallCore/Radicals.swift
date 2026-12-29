@@ -12,6 +12,12 @@ enum Radicals {
         return ideograph == 0 ? value : ideograph
     }
 
+    static func unified(_ text: String) -> String {
+        var scalars = String.UnicodeScalarView()
+        for scalar in text.unicodeScalars { scalars.append(Unicode.Scalar(unified(scalar.value)) ?? scalar) }
+        return String(scalars)
+    }
+
     /// U+2E80 から順に並べた、対応する漢字。無いところは 0
     private static let table: [UInt32] = [
         0x0000, 0x5382, 0x4E5B, 0x4E5A, 0x4E59, 0x4EBB, 0x5182, 0x20628, 0x5200, 0x5202,
