@@ -156,7 +156,7 @@ import Testing
         #expect(asking.phrase == phrase)
     }
 
-    @Test func 聞き取りは同時に1つのウィンドウだけで行う() async throws {
+    @Test func 聞き取りは同時に1つのタブだけで行う() async throws {
         let workspace = try await open()
         let turn = ListeningTurn()
         await confirmation { stopped in
@@ -168,7 +168,7 @@ import Testing
             // 止められたほうは、ここまでの文字を残し、勝手に条件にしない
             #expect(first.stage == .idle)
             #expect(first.phrase == "考察が")
-            #expect(first.note?.contains("別のウィンドウ") == true)
+            #expect(first.note?.contains("別のタブまたはウィンドウ") == true)
             #expect(workspace.filter.isEmpty)
             await wait(for: second, toHear: "考察が")
             #expect(second.stage == .listening)
@@ -180,14 +180,44 @@ import Testing
         }
     }
 
-    @Test func ウィンドウを閉じると聞き取りを止める() async throws {
-        let workspace = try await open()
-        let defaults = try #require(UserDefaults(suiteName: "Revall-\(UUID().uuidString)"))
+    private func makeWindow() -> NSWindow {
         _ = NSApplication.shared
         let window = NSWindow(
             contentRect: CGRect(x: 0, y: 0, width: 300, height: 200), styleMask: [.titled],
             backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false
+        window.tabbingIdentifier = "asking"
+        return window
+    }
+
+    @Test func 別のタブに切り替えると聞き取りを止める() async throws {
+        let workspace = try await open()
+        let defaults = try #require(UserDefaults(suiteName: "Revall-\(UUID().uuidString)"))
+        let desk = Desk(defaults: defaults)
+        let (window, tab, apart) = (makeWindow(), makeWindow(), makeWindow())
+        window.addTabbedWindow(tab, ordered: .above)
+        await confirmation { stopped in
+            let asking = Asking(listen: endless { stopped() }, obstacle: { nil }, turn: ListeningTurn())
+            desk.place(WindowState(workspace, asking: asking), in: window)
+            for other in [tab, apart] { desk.place(desk.state(for: nil), in: other) }
+            asking.start(for: workspace)
+            await wait(for: asking, toHear: "考察が")
+            // 見えているままなら続ける
+            desk.focus(window)
+            desk.focus(apart)
+            #expect(asking.stage == .listening)
+            desk.focus(tab)
+            #expect(asking.stage == .idle)
+            #expect(asking.phrase == "考察が")
+            #expect(asking.note?.contains("別のタブに切り替えた") == true)
+        }
+        for window in [window, tab, apart] { window.close() }
+    }
+
+    @Test func ウィンドウを閉じると聞き取りを止める() async throws {
+        let workspace = try await open()
+        let defaults = try #require(UserDefaults(suiteName: "Revall-\(UUID().uuidString)"))
+        let window = makeWindow()
         await confirmation { stopped in
             let asking = Asking(listen: endless { stopped() }, obstacle: { nil }, turn: ListeningTurn())
             let desk = Desk(defaults: defaults)

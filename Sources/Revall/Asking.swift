@@ -3,7 +3,7 @@ import Observation
 import RevallCore
 import RevallVoice
 
-/// マイクを使う順番。聞き取りは、同時に 1 つのウィンドウだけで行う
+/// マイクを使う順番。聞き取りは、同時に 1 つのタブだけで行う
 @MainActor
 final class ListeningTurn {
     static let shared = ListeningTurn()
@@ -12,9 +12,9 @@ final class ListeningTurn {
 
     init() {}
 
-    /// ほかのウィンドウの聞き取りを止めて、替わる
+    /// ほかのタブの聞き取りを止めて、替わる
     func take(_ asking: Asking) {
-        if let current, current !== asking { current.giveWay() }
+        if let current, current !== asking { current.interrupt("別のタブまたはウィンドウで音声入力を開始したため、停止しました。") }
         current = asking
     }
 }
@@ -121,11 +121,11 @@ final class Asking {
         stage = .idle
     }
 
-    /// 別のウィンドウで聞き取りを始めた。ここまでの文字は残し、条件に直すかは人が決める
-    fileprivate func giveWay() {
+    /// 途中で止める。ここまでの文字は残し、条件に直すかは人が決める
+    func interrupt(_ reason: String) {
         guard hearing != nil else { return }
         cancel()
-        note = "別のウィンドウで音声入力を開始したため、停止しました。"
+        note = reason
     }
 
     /// 終わるまで待つ (テスト用)

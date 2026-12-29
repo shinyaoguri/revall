@@ -145,7 +145,14 @@ final class Desk {
     }
 
     /// 前面のウィンドウかタブが替わった
-    func focus(_ window: NSWindow) { front = windows.first { $0.window === window } }
+    func focus(_ window: NSWindow) {
+        front = windows.first { $0.window === window }
+        // 隠れたタブで、気付かないまま聞き取りを続けない
+        let tabs = window.tabGroup?.windows ?? []
+        for state in windows where state !== front && tabs.contains(where: { $0 === state.window }) {
+            state.asking.interrupt("別のタブに切り替えたため、音声入力を停止しました。")
+        }
+    }
 
     /// 閉じたタブの分を片付ける
     func close(_ window: NSWindow) {
