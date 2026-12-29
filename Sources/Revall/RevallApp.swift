@@ -11,18 +11,21 @@ struct RevallApp: App {
     private var workspace: Workspace? { front?.workspace }
 
     var body: some Scene {
-        WindowGroup("revall", id: ReportWindow.id, for: ReportWindow.Request.self) { $request in
+        WindowGroup("revall", id: ReportWindow.id, for: WindowState.ID.self) { $request in
             ReportWindow(desk: delegate.desk, request: request)
         }
         .defaultSize(width: 1200, height: 720)
-        // 開いていたフォルダは `Desk` が覚える。Mac の設定によって、二重に開いたり開かなかったりしない
+        // 開いていたタブは `Desk` が覚える。Mac の設定によって、二重に開いたり開かなかったりしない
         .restorationBehavior(.disabled)
         .commands {
             CommandGroup(replacing: .newItem) {
+                Button("新規ウインドウ") { delegate.desk.newWindow() }.keyboardShortcut("n")
+                Button("新規タブ") { delegate.desk.newTab() }.keyboardShortcut("t")
                 Button("フォルダを開く…") {
-                    if let front { front.isChoosing = true } else { openWindow(id: ReportWindow.id) }
+                    if let front { front.isChoosing = true } else { delegate.desk.newWindow() }
                 }
                 .keyboardShortcut("o")
+                Divider()
                 Button("コメント付きPDFを書き出す…") { front?.isExporting = true }
                     .keyboardShortcut("e", modifiers: [.command, .shift])
                     .disabled(workspace?.reports.isEmpty ?? true)

@@ -26,17 +26,51 @@ import Testing
         try writePDF([["\(path) センサーを使う。"]], to: url.appending(path: "a.pdf"))
         let cache = StudentCache(file: folder.appending(path: "cache/students.json"))
         let workspace = Workspace(readStudent: readStudent, cache: cache)
+        let window = makeWindow()
+        let state = WindowState(workspace)
+        desk.open(url, in: state)
+        desk.place(state, in: window)
+        await workspace.settle()
+        await desk.settle()
+        return (workspace, window)
+    }
+
+    private func makeWindow() -> NSWindow {
         _ = NSApplication.shared
         let window = NSWindow(
             contentRect: CGRect(x: 0, y: 0, width: 300, height: 200), styleMask: [.titled, .resizable],
             backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false
-        let state = WindowState(workspace)
-        desk.open(url, in: state)
-        desk.place(state, in: window)
-        await workspace.settle()
-        return (workspace, window)
+        window.tabbingIdentifier = "test"
+        return window
     }
+
+    /// SwiftUI の代わりに、求められたウィンドウを作って載せる
+    private func connect(_ desk: Desk) -> Opener {
+        let opener = Opener()
+        desk.openWindow = { [unowned self] id in
+            let window = makeWindow()
+            opener.windows.append(window)
+            // SwiftUI と同じく、少し後にできる
+            Task { desk.place(desk.state(for: id), in: window) }
+        }
+        return opener
+    }
+
+    @MainActor private final class Opener {
+        var windows: [NSWindow] = []
+    }
+
+    private func makeDesk() -> Desk {
+        let cache = StudentCache(file: folder.appending(path: "cache/students.json"))
+        return Desk(defaults: defaults) { Workspace(readStudent: nil, cache: cache) }
+    }
+
+    private func names(_ saved: [Desk.SavedWindow]) -> [[String]] {
+        saved.map { $0.folders.map { URL(filePath: $0).lastPathComponent } }
+    }
+
+    private func wait() async throws { try await Task.sleep(for: .milliseconds(100)) }
 
     @Test func 別の課題を並行して開き検索と指摘が混ざらない() async throws {
         let desk = Desk(defaults: defaults)
@@ -108,61 +142,99 @@ import Testing
         #expect(desk.front == nil)
     }
 
-    @Test func 終了したときに開いていたフォルダを次に開く() async throws {
-        func names() -> [String] { Desk(defaults: defaults).foldersToReopen().map(\.lastPathComponent) }
-        let desk = Desk(defaults: defaults)
-        #expect(desk.foldersToReopen().isEmpty)
-        let first = try await open("第1回", on: desk)
-        let second = try await open("第2回", on: desk)
-        let third = try await open("第3回", on: desk)
-        #expect(names() == ["第1回", "第2回", "第3回"])
+    @Test func フォルダは新しいタブに開き空のタブがあれば使う() async throws {
+        let urls = try ["第1回", "第2回", "第3回"].map { name in
+            let url = folder.appending(path: name, directoryHint: .isDirectory)
+            try writePDF([["本文"]], to: url.appending(path: "a.pdf"))
+            return url
+        }
+        let desk = makeDesk()
+        let opener = connect(desk)
+        let first = desk.state(for: nil)
+        let window = makeWindow()
+        desk.place(first, in: window)
+        desk.open(urls, from: first)
+        try await wait()
+        #expect(first.workspace.folder?.url.lastPathComponent == "第1回")
+        #expect(opener.windows.count == 2)
+        #expect(window.tabGroup?.windows == [window] + opener.windows)
+        await desk.settle()
+        #expect(names(desk.savedWindows()) == [["第1回", "第2回", "第3回"]])
 
-        desk.close(first.window)
-        #expect(first.workspace.reports.isEmpty)
-        #expect(names() == ["第2回", "第3回"])
-        try FileManager.default.removeItem(at: folder.appending(path: "第2回"))
-        #expect(names() == ["第3回"])
+        // 開いているフォルダでは増やさない
+        desk.open([urls[1]], from: first)
+        #expect(opener.windows.count == 2)
 
-        // 終了するときに閉じるウィンドウは、開いていたものとして残す
-        let quitting = Desk(defaults: defaults)
-        let fourth = try await open("第4回", on: quitting)
-        quitting.quit()
-        quitting.close(fourth.window)
-        #expect(names() == ["第3回", "第4回"])
-
-        // 最後に閉じたフォルダから続ける
-        desk.close(second.window)
-        desk.close(third.window)
-        #expect(names() == ["第3回"])
+        // 新規タブは前面のタブの右、新規ウインドウは別のウインドウ
+        desk.focus(window)
+        desk.newTab()
+        try await wait()
+        #expect(window.tabGroup?.windows.map { $0 === opener.windows[2] } == [false, true, false, false])
+        desk.newWindow()
+        try await wait()
+        #expect(window.tabGroup?.windows.contains(opener.windows[3]) == false)
+        for window in [window] + opener.windows { window.close() }
     }
 
-    @Test func ウィンドウの位置と大きさをフォルダごとに戻す() async throws {
+    @Test func タブのまとまりを次の起動で開き直す() async throws {
         let desk = Desk(defaults: defaults)
+        #expect(desk.savedWindows().isEmpty)
         let first = try await open("第1回", on: desk).window
         let second = try await open("第2回", on: desk).window
+        let third = try await open("第3回", on: desk).window
         // Dockに重なる位置だと、開くときにずらされる
-        first.setFrame(CGRect(x: 40, y: 200, width: 320, height: 240), display: false)
-        second.setFrame(CGRect(x: 80, y: 240, width: 360, height: 280), display: false)
-        desk.close(first)
+        third.setFrame(CGRect(x: 80, y: 240, width: 360, height: 280), display: false)
+        first.addTabbedWindow(second, ordered: .above)
+        first.tabGroup?.selectedWindow = first
+        desk.focus(third)
         desk.quit()
+        for window in [first, second, third] { desk.close(window) }
+        #expect(names(desk.savedWindows()) == [["第1回", "第2回"], ["第3回"]])
+        #expect(desk.savedWindows().map { $0.front == $0.folders.first } == [true, true])
 
-        let next = Desk(defaults: defaults)
-        #expect(try await open("第1回", on: next).window.frame == first.frame)
-        #expect(try await open("第2回", on: next).window.frame == second.frame)
+        let next = makeDesk()
+        let opener = connect(next)
+        let start = next.state(for: nil)
+        let window = makeWindow()
+        next.place(start, in: window)
+        next.restore(in: start)
+        next.restore(in: start)
+        try await wait()
+        #expect(opener.windows.count == 2)
+        #expect(window.tabGroup?.windows == [window, opener.windows[0]])
+        #expect(window.tabGroup?.selectedWindow === window)
+        #expect(opener.windows[1].frame == third.frame)
+        for window in [first, second, third, window] + opener.windows { window.close() }
+    }
+
+    @Test func 最後のウィンドウを閉じて終了したらその形から続ける() async throws {
+        let desk = Desk(defaults: defaults)
+        let windows = try await [open("第1回", on: desk).window, open("第2回", on: desk).window]
+        windows[0].addTabbedWindow(windows[1], ordered: .above)
+        let third = try await open("第3回", on: desk)
+        desk.close(third.window)
+        #expect(third.workspace.reports.isEmpty)
+        await desk.settle()
+        #expect(names(desk.savedWindows()) == [["第1回", "第2回"]])
+        // まとめて閉じるときは、タブがまとまりから外れてから知らせが来る
+        windows[0].tabGroup?.removeWindow(windows[1])
+        for window in windows.reversed() { desk.close(window) }
+        await desk.settle()
+        #expect(names(desk.savedWindows()) == [["第1回", "第2回"]])
+
+        try FileManager.default.removeItem(at: folder.appending(path: "第1回"))
+        #expect(names(desk.savedWindows()) == [["第2回"]])
     }
 
     @Test func 開けないフォルダは次の起動で繰り返さない() async throws {
-        let bad = folder.appending(path: "第1回")
+        let desk = Desk(defaults: defaults)
+        _ = try await open("第1回", on: desk)
+        let bad = folder.appending(path: "第2回")
         try writePDF([["本文"]], to: bad.appending(path: "a.pdf"))
         try Data("壊れている".utf8).write(to: bad.appending(path: ReportFolder.notebookName))
-        defaults.set([bad.path], forKey: "openFolders")
-        let desk = Desk(defaults: defaults)
-        #expect(desk.foldersToReopen().count == 1)
-        #expect(desk.foldersToReopen().isEmpty)
-
-        let workspace = try await open("第1回", on: desk).workspace
+        let workspace = try await open("第2回", on: desk).workspace
         #expect(workspace.problem != nil)
-        #expect(Desk(defaults: defaults).foldersToReopen().isEmpty)
+        #expect(names(desk.savedWindows()) == [["第1回"]])
     }
 
     @Test func 同じ名前のフォルダは題で見分ける() async throws {
