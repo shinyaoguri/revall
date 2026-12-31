@@ -1,4 +1,5 @@
 import AppKit
+import RevallCore
 import RevallDesign
 import RevallDocuments
 import SwiftUI
@@ -133,6 +134,33 @@ import Testing
         let shown = papers(in: screen)
         #expect(shown.count == 2)
         #expect(shown.allSatisfy { $0.highlightedSelections?.isEmpty == false })
+        window.close()
+    }
+
+    @Test func 文字を読み取れないページを開ける() async throws {
+        try writePDF(
+            [.text(["1. 目的"]), .text(["2. 方法"]), .scan(["手書きの考察"]), .scan(["手書きの結論"])],
+            to: folder.appending(path: "a.pdf"))
+        let workspace = Workspace(
+            readStudent: nil, cache: StudentCache(file: folder.appending(path: "cache/students.json")))
+        workspace.open(folder)
+        await workspace.settle()
+        let report = try #require(workspace.partlyUnread.first)
+        #expect(report.unreadablePagesTitle == "3〜4ページ")
+        workspace.open(Place(report: report.id, page: 2, location: 0, length: 0))
+
+        _ = NSApplication.shared
+        let screen = NSHostingView(rootView: ReadingView(workspace: workspace))
+        let window = NSWindow(
+            contentRect: CGRect(x: 0, y: 0, width: 800, height: 600), styleMask: [.titled],
+            backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.contentView = screen
+        try await Task.sleep(for: .milliseconds(500))
+        screen.layoutSubtreeIfNeeded()
+        let paper = try #require(papers(in: screen).first)
+        let page = try #require(paper.currentDestination?.page)
+        #expect(paper.document?.index(for: page) == 2)
         window.close()
     }
 

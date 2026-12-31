@@ -23,6 +23,7 @@ struct MainView: View {
     @Environment(\.undoManager) private var undoManager
     @State private var face = Face.map
     @State private var isShowingFindings = false
+    @State private var isShowingUnreadPages = false
     @State private var isAsking = false
 
     var body: some View {
@@ -183,6 +184,7 @@ struct MainView: View {
                 )
                 .help(workspace.unread.map { "\($0.path)：\($0.reason)" }.joined(separator: "\n"))
             }
+            if !workspace.partlyUnread.isEmpty { partlyUnreadNotice }
             if workspace.lostTargets > 0 {
                 Label(
                     "PDFが変更されたか見つからないため、\(workspace.lostTargets)か所のコメントを表示できません。",
@@ -202,6 +204,23 @@ struct MainView: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.horizontal, Space.m)
         .padding(.top, Space.s)
+    }
+
+    private var partlyUnreadNotice: some View {
+        HStack(alignment: .firstTextBaseline, spacing: Space.s) {
+            Label(
+                "\(workspace.partlyUnread.count)件は一部のページの文字を読み取れないため、検索とフィルタから漏れることがあります。",
+                systemImage: "exclamationmark.triangle")
+            Button("ページを確認…") { isShowingUnreadPages = true }
+                .popover(isPresented: $isShowingUnreadPages, arrowEdge: .bottom) {
+                    UnreadPageList(reports: workspace.partlyUnread) { place in
+                        isShowingUnreadPages = false
+                        // 「修正の確認」には、選んだレポートを開く場所が無い
+                        if face == .review { face = .map }
+                        workspace.open(place)
+                    }
+                }
+        }
     }
 
     @ToolbarContentBuilder private var toolbar: some ToolbarContent {

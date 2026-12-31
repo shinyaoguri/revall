@@ -69,8 +69,9 @@ struct PageView: NSViewRepresentable {
         guard let selection = RedPen.selection(of: place, in: document),
             let page = selection.pages.first
         else {
-            guard let first = document.page(at: 0) else { return nil }
-            return PDFDestination(page: first, at: Self.point(first.bounds(for: .cropBox).maxY))
+            // 文字を読み取れないページは、位置が無いのでページの上端を見せる
+            guard let page = document.page(at: place.page) ?? document.page(at: 0) else { return nil }
+            return PDFDestination(page: page, at: Self.point(page.bounds(for: .cropBox).maxY))
         }
         // 一致した箇所は、前の文も読めるように上を空ける
         let margin: CGFloat = isAligned ? 12 : 120

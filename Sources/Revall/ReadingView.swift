@@ -91,14 +91,21 @@ private struct PaneView: View {
         .frame(maxWidth: .infinity)
     }
 
+    private var unreadNote: String? {
+        if report.text.hasNoText { return "文字を読み取れないため、検索できません" }
+        guard !report.text.unreadablePages.isEmpty else { return nil }
+        return "\(report.unreadablePagesTitle)は文字を読み取れないため、検索できません"
+    }
+
     private var hits: [Place] { workspace.result.matches.map(\.place).filter { $0.report == report.id } }
 
-    /// 見出しが無いことと、付けた指摘
+    /// 文字を読み取れないこと、見出しが無いこと、付けた指摘
     @ViewBuilder private var notes: some View {
         let items = workspace.notebook.items(for: report.id)
         let shown = 3
-        if workspace.lacksAligned(report.id) || !items.isEmpty {
+        if unreadNote != nil || workspace.lacksAligned(report.id) || !items.isEmpty {
             VStack(alignment: .leading, spacing: Space.xs) {
+                if let unreadNote { Label(unreadNote, systemImage: "exclamationmark.triangle") }
                 if let heading = workspace.aligned, workspace.lacksAligned(report.id) {
                     Label("「\(heading)」の見出しが見つかりません", systemImage: "questionmark.circle")
                 }

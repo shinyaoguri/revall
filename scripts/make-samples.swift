@@ -1,15 +1,17 @@
 // 架空のレポートの PDF を作る。学生の実物を使わずに試すためのもの。
 //
-//   swift scripts/make-samples.swift <フォルダ> [人数] [--mixed] [--moodle] [--revised]
+//   swift scripts/make-samples.swift <フォルダ> [人数] [--mixed] [--moodle] [--revised] [--scanned]
 //
 // --mixed を付けると、4 つのテーマの違う文章を、分けずに 1 つのフォルダへ入れる。「内容でグループ分け」を試すためのもの。
 // --revised を付けると、修正版にする。直した人、文ごと書き直した人、直していない人、出していない人が混ざる。
 // --moodle を付けると、Moodle からまとめてダウンロードしたときのように、学生ごとのフォルダへ入れる。
+// --scanned を付けると、5 人に 1 人のレポートに、文字を画像にしたページと、白紙のページを足す。
 import AppKit
 
 let isMixed = CommandLine.arguments.contains("--mixed")
 let isRevised = CommandLine.arguments.contains("--revised")
 let isMoodle = CommandLine.arguments.contains("--moodle")
+let isScanned = CommandLine.arguments.contains("--scanned")
 let arguments = CommandLine.arguments.dropFirst().filter { !$0.hasPrefix("--") }
 let folder = URL(filePath: arguments.first ?? "build/samples")
 let count = arguments.dropFirst().first.flatMap(Int.init) ?? 12
@@ -110,9 +112,34 @@ for index in 0..<count {
         CGPath(rect: box.insetBy(dx: 70, dy: 70), transform: nil), nil)
     CTFrameDraw(frame, context)
     context.endPDFPage()
+    if isScanned, index % 5 == 2 {
+        context.beginPDFPage(nil)
+        context.draw(scannedPage(size: box.size), in: box)
+        context.endPDFPage()
+        context.beginPDFPage(nil)
+        context.endPDFPage()
+    }
     context.closePDF()
 }
 print("\(count)人分を作った: \(folder.path)")
+
+/// 文字を画像にしたページ。スキャンと同じく、文字を取り出せない
+func scannedPage(size: CGSize) -> CGImage {
+    guard
+        let context = CGContext(
+            data: nil, width: Int(size.width) * 2, height: Int(size.height) * 2, bitsPerComponent: 8,
+            bytesPerRow: 0, space: CGColorSpaceCreateDeviceGray(), bitmapInfo: CGImageAlphaInfo.none.rawValue)
+    else { fatalError("画像を作れない") }
+    context.scaleBy(x: 2, y: 2)
+    context.setFillColor(gray: 0.95, alpha: 1)
+    context.fill(CGRect(origin: .zero, size: size))
+    let text = NSAttributedString(
+        string: "（手書き）センサーの値がばらついた理由を考えた。", attributes: [.font: NSFont.systemFont(ofSize: 16)])
+    context.textPosition = CGPoint(x: 70, y: 740)
+    CTLineDraw(CTLineCreateWithAttributedString(text), context)
+    guard let image = context.makeImage() else { fatalError("画像を作れない") }
+    return image
+}
 
 /// 長さの違う考察。5 人に 1 人は、考察の節が無い
 func discussion(_ index: Int) -> String {
