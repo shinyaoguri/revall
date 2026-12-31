@@ -306,6 +306,18 @@ import Testing
         #expect(workspace.reports.count == 3)
     }
 
+    @Test func 一部のページだけ読めないレポートを知らせる() async throws {
+        try writePDF(
+            [.text(["センサーを使う。"]), .scan(["手書きの考察"]), .scan([])], to: folder.appending(path: "a.pdf"))
+        try writePDF([.text(["センサーの値。"]), .text([]), .scan([])], to: folder.appending(path: "b.pdf"))
+        try writePDF([.scan(["すべて手書き"])], to: folder.appending(path: "c.pdf"))
+        let workspace = await open()
+        // 白紙しか無い b と、全体を読めない c は、ここに入れない
+        #expect(workspace.partlyUnread.map(\.id) == ["a.pdf"])
+        #expect(workspace.partlyUnread.map(\.text.unreadablePages) == [[1]])
+        #expect(workspace.unread.map(\.path) == ["c.pdf"])
+    }
+
     @Test func 学生名を読み取り1人分の失敗では止まらない() async throws {
         try writeReports()
         let workspace = await open { first, file in

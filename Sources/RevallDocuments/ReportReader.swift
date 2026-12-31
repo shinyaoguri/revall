@@ -8,6 +8,8 @@ public struct ReportText: Sendable {
     /// 中身の指紋 (SHA-256)
     public let digest: String
     public let pages: [SearchableText]
+    /// 何か書かれているのに、文字を取り出せないページ。0 から数える
+    public let unreadablePages: [Int]
 
     /// 文字が無く、画像だけ (スキャンや手書き)
     public var hasNoText: Bool { pages.allSatisfy(\.isEmpty) }
@@ -28,7 +30,7 @@ public enum ReportReader {
         guard let document = PDFDocument(data: data) else { throw ReportReadError.unreadable }
         guard !document.isLocked else { throw ReportReadError.locked }
         let pages = (0..<document.pageCount).map { SearchableText(document.page(at: $0)?.string ?? "") }
-        return ReportText(digest: digest(of: data), pages: pages)
+        return ReportText(digest: digest(of: data), pages: pages, unreadablePages: [])
     }
 
     static func digest(of data: Data) -> String {

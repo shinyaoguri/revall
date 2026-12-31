@@ -236,6 +236,11 @@ final class Workspace {
         }
     }
 
+    /// 一部のページだけ、文字を読み取れないレポート。残りのページは検索できる
+    var partlyUnread: [Report] {
+        reports.filter { !$0.text.hasNoText && !$0.text.unreadablePages.isEmpty }
+    }
+
     // MARK: - 山
 
     /// フォルダの山、手で作った山、どこにも入っていない山の順。フォルダの山は、空になると出さない
