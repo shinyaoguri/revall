@@ -173,7 +173,8 @@ import Testing
         view.cacheDisplay(in: view.bounds, to: image)
         let folder = URL(filePath: "build/screens")
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        try image.representation(using: .png, properties: [:])?.write(to: folder.appending(path: "\(name).png"))
+        let png = image.representation(using: .png, properties: [:])
+        try png?.write(to: folder.appending(path: "\(name).png"))
     }
 
     private func papers(in view: NSView) -> [PaperView] {
