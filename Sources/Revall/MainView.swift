@@ -74,6 +74,7 @@ struct MainView: View {
             .navigationTitle(title)
             .navigationSubtitle(subtitle)
             .toolbar { toolbar }
+            .safeAreaBar(edge: .top) { UpdateBar() }
         }
         .searchable(text: $workspace.query, placement: .toolbar, prompt: "すべてのレポートを検索")
         .sheet(isPresented: $isExporting) { ExportSheet(workspace: workspace) }

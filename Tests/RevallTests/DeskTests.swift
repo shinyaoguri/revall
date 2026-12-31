@@ -72,6 +72,19 @@ import Testing
 
     private func wait() async throws { try await Task.sleep(for: .milliseconds(100)) }
 
+    @Test func 前面でないウィンドウの書き出しも終わるまで更新を待たせる() async throws {
+        let desk = Desk(defaults: defaults)
+        let first = try await open("情報/第1回", on: desk).workspace
+        let second = try await open("情報/第2回", on: desk)
+        desk.focus(second.window)
+        #expect(!desk.isExporting)
+
+        first.export(first.exportTargets(in: nil, includingUnmarked: true), to: folder)
+        #expect(desk.isExporting)
+        await first.settle()
+        #expect(!desk.isExporting)
+    }
+
     @Test func 別の課題を並行して開き検索と指摘が混ざらない() async throws {
         let desk = Desk(defaults: defaults)
         let first = try await open("情報/第1回", on: desk).workspace

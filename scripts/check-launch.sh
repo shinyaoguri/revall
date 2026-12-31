@@ -9,10 +9,11 @@ swift scripts/make-samples.swift build/samples/情報基礎/レポート
 swift scripts/make-samples.swift build/samples/電子工学/レポート 30 --mixed --moodle
 swift scripts/make-samples.swift build/samples/電子工学/小課題
 samples=$PWD/build/samples
-# 前に開いたフォルダの設定を変えずに、見本を開く
+# 前に開いたフォルダと更新の設定を変えずに、見本を開く
 build/Revall.app/Contents/MacOS/Revall \
     -openWindows "({folders = (\"$samples/情報基礎/レポート\");},
-        {folders = (\"$samples/電子工学/レポート\", \"$samples/電子工学/小課題\");})" &
+        {folders = (\"$samples/電子工学/レポート\", \"$samples/電子工学/小課題\");})" \
+    -SUEnableAutomaticChecks NO &
 pid=$!
 trap 'kill "$pid" 2>/dev/null || true' EXIT
 sleep 8
