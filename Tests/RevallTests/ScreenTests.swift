@@ -161,7 +161,19 @@ import Testing
         let paper = try #require(papers(in: screen).first)
         let page = try #require(paper.currentDestination?.page)
         #expect(paper.document?.index(for: page) == 2)
+        try snapshot(screen, "reading")
+        window.contentView = NSHostingView(rootView: UnreadPageList(reports: [report]) { _ in })
+        try await Task.sleep(for: .milliseconds(500))
+        try snapshot(try #require(window.contentView), "list")
         window.close()
+    }
+
+    private func snapshot(_ view: NSView, _ name: String) throws {
+        let image = try #require(view.bitmapImageRepForCachingDisplay(in: view.bounds))
+        view.cacheDisplay(in: view.bounds, to: image)
+        let folder = URL(filePath: "build/screens")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        try image.representation(using: .png, properties: [:])?.write(to: folder.appending(path: "\(name).png"))
     }
 
     private func papers(in view: NSView) -> [PaperView] {

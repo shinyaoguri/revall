@@ -5,7 +5,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-swift scripts/make-samples.swift build/samples/情報基礎/レポート
+swift scripts/make-samples.swift build/samples/情報基礎/レポート 12 --scanned
 swift scripts/make-samples.swift build/samples/電子工学/レポート 30 --mixed --moodle
 swift scripts/make-samples.swift build/samples/電子工学/小課題
 samples=$PWD/build/samples
