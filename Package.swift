@@ -8,6 +8,10 @@ let package = Package(
     products: [
         .executable(name: "Revall", targets: ["Revall"])
     ],
+    dependencies: [
+        // アプリの更新 (docs/releasing.md)。同梱と署名の手順が版で変わるので、版を固定する
+        .package(url: "https://github.com/sparkle-project/Sparkle", exact: "2.11.1")
+    ],
     targets: [
         // 検索と指摘の規則。画面にもファイルにも触れない
         .target(name: "RevallCore"),
@@ -19,7 +23,15 @@ let package = Package(
         .target(name: "RevallDesign"),
         // 画面
         .executableTarget(
-            name: "Revall", dependencies: ["RevallCore", "RevallDesign", "RevallDocuments", "RevallVoice"]),
+            name: "Revall",
+            dependencies: [
+                "RevallCore", "RevallDesign", "RevallDocuments", "RevallVoice",
+                .product(name: "Sparkle", package: "Sparkle"),
+            ],
+            // build-app.sh が Sparkle.framework を置く場所
+            linkerSettings: [
+                .unsafeFlags(["-Xlinker", "-rpath", "-Xlinker", "@executable_path/../Frameworks"])
+            ]),
         // 日本語をどれだけ正しく読み取れるかを、手元の Mac で確かめる道具。アプリには入らない
         .executableTarget(name: "PhraseCheck", dependencies: ["RevallCore", "RevallVoice"]),
         .testTarget(name: "RevallCoreTests", dependencies: ["RevallCore"]),

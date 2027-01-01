@@ -56,6 +56,8 @@ final class Desk {
     private let makeWorkspace: @MainActor () -> Workspace
 
     var workspaces: [Workspace] { windows.map(\.workspace) }
+    /// どれかのタブで書き出している。更新での再起動は、終わるまで待たせる
+    var isExporting: Bool { workspaces.contains { $0.exporting != nil } }
 
     init(
         defaults: UserDefaults = .standard,

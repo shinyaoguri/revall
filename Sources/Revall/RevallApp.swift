@@ -5,6 +5,13 @@ import SwiftUI
 struct RevallApp: App {
     @NSApplicationDelegateAdaptor private var delegate: AppDelegate
     @Environment(\.openWindow) private var openWindow
+    @State private var updater: Updater
+
+    init() {
+        let updater = Updater()
+        _updater = State(initialValue: updater)
+        updater.start()
+    }
 
     /// メニューが効く、前面のウィンドウ
     private var front: WindowState? { delegate.desk.front }
@@ -17,7 +24,16 @@ struct RevallApp: App {
         .defaultSize(width: 1200, height: 720)
         // 開いていたタブは `Desk` が覚える。Mac の設定によって、二重に開いたり開かなかったりしない
         .restorationBehavior(.disabled)
+        .environment(updater.update)
+        .environment(delegate.desk)
         .commands {
+            CommandGroup(after: .appInfo) {
+                if updater.update.ready == nil {
+                    Button("アップデートを確認…") { updater.check() }.disabled(!updater.update.canCheck)
+                } else {
+                    Button("インストールして再起動") { updater.update.install() }.disabled(delegate.desk.isExporting)
+                }
+            }
             CommandGroup(replacing: .newItem) {
                 Button("新規ウインドウ") { delegate.desk.newWindow() }.keyboardShortcut("n")
                 Button("新規タブ") { delegate.desk.newTab() }.keyboardShortcut("t")
