@@ -150,6 +150,31 @@ import Testing
         }
     }
 
+    @Test func 文字を取り出せないページを白紙と分ける() throws {
+        let url = folder.appending(path: "a.pdf")
+        try writePDF([.text(["1"]), .scan(["手書き"]), .text([]), .scan([]), .scan(["図"])], to: url)
+        #expect(try ReportReader.read(url).unreadablePages == [1, 4])
+        // どのページにも文字が無ければ、全体を読めないものとして知らせる
+        try writePDF([.scan(["手書き"]), .scan([])], to: url)
+        let text = try ReportReader.read(url)
+        #expect(text.hasNoText)
+        #expect(text.unreadablePages.isEmpty)
+    }
+
+    @Test func 白紙に書き込んだ注釈と向きを変えたページを見落とさない() throws {
+        let url = folder.appending(path: "a.pdf")
+        try writePDF([.text(["1"]), .text([]), .scan(["手書き"])], to: url)
+        let document = try #require(PDFDocument(url: url))
+        let note = PDFAnnotation(
+            bounds: CGRect(x: 60, y: 600, width: 200, height: 40), forType: .freeText, withProperties: nil)
+        note.contents = "書き込み"
+        try #require(document.page(at: 1)).addAnnotation(note)
+        try #require(document.page(at: 2)).rotation = 90
+        let changed = folder.appending(path: "b.pdf")
+        #expect(document.write(to: changed))
+        #expect(try ReportReader.read(changed).unreadablePages == [1, 2])
+    }
+
     @Test func 読めない指摘のファイルを空とみなさない() throws {
         try writePDF([["a"]], to: folder.appending(path: "a.pdf"))
         let reports = ReportFolder(folder)

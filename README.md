@@ -9,6 +9,7 @@
 - Moodleからまとめてダウンロードした、学生ごとのフォルダもそのまま開ける。学籍番号と氏名は、フォルダの名前から読む
 - 内容が似ているレポートを、自動でグループに分ける。グループ数を変えて確かめてから適用し、取り消しで元に戻せる
 - 複数の科目や課題を、フォルダごとのタブで開き、並行してチェックする。Finderと同じように、タブを切り離して別のウィンドウにしたり、1つにまとめたりできる。次に起動すると、同じ形で開き直す
+- 一部のページがスキャンや手書きで検索から漏れるレポートを、ページ番号と一緒に知らせる
 - 選んだレポートをその場で開き、4人まで横に並べて、同じ見出しの位置でそろえて読む
 - 音声か文字で入力した内容から条件を作り、レポートを絞り込む。条件は画面で変更できる
 - 見つかった箇所をまとめて選び、同じコメントを追加する。追加した箇所には、赤い下線と番号が付く
@@ -47,6 +48,12 @@ swift scripts/make-samples.swift ~/Desktop/revall-mixed 100 --mixed --moodle
 ```sh
 swift scripts/make-samples.swift ~/Desktop/revall-第1回 30 --moodle
 swift scripts/make-samples.swift ~/Desktop/revall-第1回-修正版 30 --moodle --revised
+```
+
+文字を読み取れないページの知らせを試すときは、`--scanned`を付けます。5人に1人のレポートに、文字を画像にしたページと白紙のページが加わります。
+
+```sh
+swift scripts/make-samples.swift ~/Desktop/revall-scanned 30 --moodle --scanned
 ```
 
 ### フィルタ

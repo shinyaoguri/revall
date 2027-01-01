@@ -24,6 +24,19 @@ struct Report: Identifiable, Sendable {
         guard let student else { return fileName }
         return student.name.isEmpty ? student.number : student.name
     }
+    /// 文字を読み取れないページ。例: 2・5〜7ページ
+    var unreadablePagesTitle: String {
+        var runs: [ClosedRange<Int>] = []
+        for page in text.unreadablePages.map({ $0 + 1 }) {
+            if let last = runs.last, last.upperBound + 1 == page {
+                runs[runs.count - 1] = last.lowerBound...page
+            } else {
+                runs.append(page...page)
+            }
+        }
+        let parts = runs.map { $0.count == 1 ? "\($0.lowerBound)" : "\($0.lowerBound)〜\($0.upperBound)" }
+        return parts.joined(separator: "・") + "ページ"
+    }
     var subtitle: String {
         guard let student else { return "" }
         return student.name.isEmpty || student.number.isEmpty ? fileName : "\(student.number) ・ \(fileName)"
